@@ -89,7 +89,12 @@ layout, settings, guide. Logic in pure `src/sim/` with unit tests; numbers in `d
 - Screenshot review found and fixed: faded seats turned black when they came back (opaque blend set to the wrong mode),
   the spawn point put the 3rd-person camera against the rear wall with the head filling the screen (spawn moved among the
   last rows, camera aim lifted), oversized 1st-person arms, the movement hint over the jump button.
-- Play check on a phone: **pending** (the user's words go here verbatim).
+- Play check on a phone: **pending** (the user's words go here verbatim). Phone address: port 8089 on the always-on dev server (`deploy/`; host name in the git-ignored `vite.allowed-hosts.local.json`).
+
+## 결정 / Decisions
+- **그래픽 진행 방식 (2026-12-14).** 질문 "그래픽이 여기서 끝이야?"에 세 가지 안(① 지금 S0.5로 다듬기 ② 기능 먼저 하고
+  그래픽은 S8 앞에 한 번에 ③ 스프린트마다 그 단계에 나오는 것만 바로 제대로 만들기)을 드렸고, 사용자 답: "3번으로 하자".
+  → AGENTS.md "Art per Sprint" 규칙, ROADMAP의 Sprint별 그래픽 열. S0의 상자 객실·캐릭터는 S2(캐릭터), S5(객실)에서 교체.
 
 ## 남은 문제 / Open
 - Phone play check of walking the aisle in both orientations and switching views (S0 gate).
@@ -99,4 +104,5 @@ layout, settings, guide. Logic in pure `src/sim/` with unit tests; numbers in `d
 - Screen shake has its setting but no effect until there is something to shake (S4).
 - Hang and climb (FR-01) are not built; jumping onto seat cushions is.
 - Physics engine decision (ammo.js vs Rapier) is S1, recorded as an ADR.
+- Box placeholders for the cabin and the player character: replaced in S2 (character) and S5 (cabin) under the art-per-Sprint rule.
 - The production bundle is about 1.95 MB (PlayCanvas, 495 kB gzip); code splitting can wait until load time matters.

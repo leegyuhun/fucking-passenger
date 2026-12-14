@@ -79,8 +79,11 @@ slides along them. It can jump (`jumpSpeed`, `gravity`), land on and walk over s
 
 ## Playing on a phone
 
-1. On this PC: `npm run dev` (Vite listens on every network interface, port 5173).
-2. On the phone, on the same Wi-Fi: open `http://<PC LAN address>:5173/` (the address is printed by Vite as "Network").
-3. From outside the home network: add the host name to `vite.allowed-hosts.local.json` (a JSON array, git-ignored) and
-   forward port 5173 on the router; the page is then `http://<host name>:5173/`.
-4. The dev server saves under its own channel (`fucking-passenger-save-dev`), apart from built pages.
+- **Always-on dev server (port 8089):** `deploy/install-dev-service.sh` installs `deploy/fucking-passenger-dev.service`, a
+  systemd user service running `npm run dev:phone` (Vite on `0.0.0.0:8089`) from this working tree; it restarts on
+  failure and survives logout and reboot. Code changes show up on reload. Status / restart:
+  `systemctl --user status|restart fucking-passenger-dev`.
+- **From anywhere:** the router forwards port 8089 and the host name is listed in `vite.allowed-hosts.local.json` (a JSON
+  array, git-ignored), so the game opens at `http://<host name>:8089/`.
+- **Same Wi-Fi only:** `http://<PC LAN address>:8089/`, or a one-off `npm run dev` on port 5173.
+- The dev server saves under its own channel (`fucking-passenger-save-dev`), apart from built pages.

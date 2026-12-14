@@ -29,6 +29,10 @@ If code and docs disagree, decide which one is right, fix the other, and say so 
   airline, railway and shipping line is a fictional brand.
 - **Rules, not scripts (PRD 1).** Incidents come from verbs × object tags × environment systems × NPC reactions. Do not
   script a single incident when a rule can produce it.
+- **Art per Sprint (decided 2026-12-14, S0 NOTES).** There is no separate art Sprint: whatever a Sprint introduces is
+  built in the PRD 11 look from the start (bright saturated cartoon low-poly, 2.5-head characters, chunky simple debris,
+  stars and X eyes for knock-outs). A box placeholder is allowed only for something the Sprint does not introduce yet,
+  and ROADMAP names the Sprint that replaces it.
 - **Performance.** Target: mid-to-upper range smartphones, 60 FPS goal, 30 FPS floor (NFR-01), with a three-step quality
   setting (low / mid / high).
 

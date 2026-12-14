@@ -1,0 +1,16 @@
+# Dev server for phone play checks (systemd user service). Install: deploy/install-dev-service.sh
+# Serves the working tree with Vite on port 8089 (npm run dev:phone); edits show up on reload.
+# Outside the home network it is reached through a forwarded port and a host name listed in vite.allowed-hosts.local.json.
+[Unit]
+Description=Fucking Passenger dev server (Vite, port 8089)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+WorkingDirectory=%h/git_source/fucking-passenger
+ExecStart=/usr/bin/npm run dev:phone
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=default.target
