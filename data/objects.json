@@ -16,7 +16,8 @@
         { "shape": "sphere", "size": [0.07, 0.07, 0.07], "at": [0.14, -0.25, 0.08], "color": "#22223b" }
       ],
       "break": null,
-      "liquid": null
+      "liquid": null,
+      "release": null
     },
     "backpack": {
       "name": "배낭",
@@ -31,7 +32,8 @@
         { "shape": "box", "size": [0.05, 0.34, 0.03], "at": [0.09, 0, 0.115], "color": "#264653" }
       ],
       "break": null,
-      "liquid": null
+      "liquid": null,
+      "release": null
     },
     "pillow": {
       "name": "베개",
@@ -43,7 +45,8 @@
         { "shape": "box", "size": [0.06, 0.15, 0.32], "at": [0, 0, 0], "color": "#4895ef" }
       ],
       "break": null,
-      "liquid": null
+      "liquid": null,
+      "release": null
     },
     "bottle": {
       "name": "면세 술병",
@@ -74,7 +77,8 @@
           { "shape": "box", "size": [0.1, 0.08, 0.02], "at": [0, -0.06, -0.06], "color": "#ffd166" }
         ]
       },
-      "liquid": null
+      "liquid": null,
+      "release": null
     },
     "tray": {
       "name": "기내식 트레이",
@@ -100,7 +104,8 @@
           { "shape": "box", "size": [0.07, 0.04, 0.06], "at": [0.11, 0, 0.07], "color": "#f72585" }
         ]
       },
-      "liquid": null
+      "liquid": null,
+      "release": null
     },
     "planeModel": {
       "name": "기념품 비행기 모형",
@@ -126,7 +131,8 @@
           { "shape": "box", "size": [0.14, 0.015, 0.04], "at": [0, 0, 0.16], "color": "#4cc9f0" }
         ]
       },
-      "liquid": null
+      "liquid": null,
+      "release": null
     },
     "coffeePot": {
       "name": "커피포트",
@@ -171,7 +177,8 @@
           { "shape": "box", "size": [0.03, 0.15, 0.04], "at": [0.1, 0.0, 0], "color": "#22223b" }
         ]
       },
-      "liquid": { "amount": 1, "color": "#6b3d1c", "contentsPart": 1 }
+      "liquid": { "amount": 1, "color": "#6b3d1c", "contentsPart": 1 },
+      "release": null
     },
     "drinkCan": {
       "name": "음료 캔",
@@ -184,7 +191,8 @@
         { "shape": "cylinder", "size": [0.06, 0.01, 0.06], "at": [0, 0.062, 0], "color": "#cfd6dd" }
       ],
       "break": null,
-      "liquid": { "amount": 0.45, "color": "#4a2511", "contentsPart": null }
+      "liquid": { "amount": 0.45, "color": "#4a2511", "contentsPart": null },
+      "release": null
     },
     "shoppingBag": {
       "name": "면세 쇼핑백",
@@ -199,7 +207,8 @@
         { "shape": "box", "size": [0.14, 0.08, 0.145], "at": [0, 0.02, 0], "color": "#ffffff" }
       ],
       "break": null,
-      "liquid": null
+      "liquid": null,
+      "release": null
     },
     "smallSuitcase": {
       "name": "소형 캐리어",
@@ -214,7 +223,8 @@
         { "shape": "sphere", "size": [0.06, 0.06, 0.06], "at": [0.1, -0.2, 0.06], "color": "#22223b" }
       ],
       "break": null,
-      "liquid": null
+      "liquid": null,
+      "release": null
     },
     "mealCart": {
       "name": "기내식 카트",
@@ -257,7 +267,8 @@
         }
       ],
       "break": null,
-      "liquid": null
+      "liquid": null,
+      "release": null
     },
     "coffeeCup": {
       "name": "커피잔",
@@ -284,7 +295,8 @@
           }
         ]
       },
-      "liquid": { "amount": 0.4, "color": "#6b3d1c", "contentsPart": 1 }
+      "liquid": { "amount": 0.4, "color": "#6b3d1c", "contentsPart": 1 },
+      "release": null
     },
     "flightManual": {
       "name": "비행 매뉴얼",
@@ -297,11 +309,12 @@
         { "shape": "box", "size": [0.205, 0.04, 0.29], "at": [0.008, 0, 0], "color": "#fffdf5" }
       ],
       "break": null,
-      "liquid": null
+      "liquid": null,
+      "release": null
     },
     "petCage": {
       "name": "반려동물 케이지",
-      "tags": ["loose"],
+      "tags": ["loose", "cage"],
       "mass": 6,
       "collider": { "shape": "box", "size": [0.5, 0.38, 0.36] },
       "parts": [
@@ -320,7 +333,8 @@
         { "shape": "sphere", "size": [0.03, 0.03, 0.03], "at": [-0.165, 0.06, -0.03], "color": "#22223b" }
       ],
       "break": null,
-      "liquid": null
+      "liquid": null,
+      "release": { "animal": "cat", "firstPart": 7, "lastPart": 12 }
     },
     "golfBag": {
       "name": "골프백",
@@ -337,7 +351,8 @@
         { "shape": "sphere", "size": [0.1, 0.08, 0.1], "at": [-0.06, 0.62, -0.03], "color": "#8d5a3b" }
       ],
       "break": null,
-      "liquid": null
+      "liquid": null,
+      "release": null
     },
     "mysteryBox": {
       "name": "수상한 상자",
@@ -361,7 +376,49 @@
           { "shape": "box", "size": [0.12, 0.12, 0.12], "at": [0.05, 0.05, 0.05], "color": "#7bd389", "rotDeg": [20, 30, 0] }
         ]
       },
-      "liquid": null
+      "liquid": null,
+      "release": null
+    },
+    "cat": {
+      "name": "고양이",
+      "tags": ["loose", "light", "animal"],
+      "mass": 3,
+      "collider": { "shape": "sphere", "size": [0.3, 0.3, 0.3] },
+      "parts": [
+        { "shape": "sphere", "size": [0.3, 0.24, 0.34], "at": [0, -0.02, 0.03], "color": "#f4a259" },
+        { "shape": "sphere", "size": [0.2, 0.19, 0.2], "at": [0, 0.08, -0.14], "color": "#f4a259" },
+        { "shape": "cone", "size": [0.07, 0.08, 0.05], "at": [0.06, 0.19, -0.14], "color": "#f4a259" },
+        { "shape": "cone", "size": [0.07, 0.08, 0.05], "at": [-0.06, 0.19, -0.14], "color": "#f4a259" },
+        { "shape": "sphere", "size": [0.045, 0.045, 0.03], "at": [0.045, 0.1, -0.235], "color": "#22223b" },
+        { "shape": "sphere", "size": [0.045, 0.045, 0.03], "at": [-0.045, 0.1, -0.235], "color": "#22223b" },
+        {
+          "shape": "cylinder",
+          "size": [0.04, 0.24, 0.04],
+          "at": [0, 0.08, 0.18],
+          "color": "#f4a259",
+          "rotDeg": [-40, 0, 0]
+        },
+        { "shape": "box", "size": [0.24, 0.03, 0.3], "at": [0, 0.04, 0.03], "color": "#d97b2b" }
+      ],
+      "break": null,
+      "liquid": null,
+      "release": null
+    },
+    "parachute": {
+      "name": "낙하산",
+      "tags": ["loose", "parachute"],
+      "mass": 7,
+      "collider": { "shape": "box", "size": [0.36, 0.46, 0.22] },
+      "parts": [
+        { "shape": "box", "size": [0.36, 0.46, 0.22], "at": [0, 0, 0], "color": "#2a9d8f" },
+        { "shape": "box", "size": [0.3, 0.1, 0.23], "at": [0, 0.12, 0], "color": "#ffd23f" },
+        { "shape": "box", "size": [0.04, 0.4, 0.24], "at": [0.12, 0, 0], "color": "#22223b" },
+        { "shape": "box", "size": [0.04, 0.4, 0.24], "at": [-0.12, 0, 0], "color": "#22223b" },
+        { "shape": "sphere", "size": [0.08, 0.08, 0.06], "at": [0, -0.08, -0.12], "color": "#e63946" }
+      ],
+      "break": null,
+      "liquid": null,
+      "release": null
     }
   },
   "placements": [
@@ -420,6 +477,7 @@
     { "type": "golfBag", "zone": "cargo", "x": 1.25, "z": 2.3, "y": 0, "yawDeg": 0 },
     { "type": "mysteryBox", "zone": "cargo", "x": 0.0, "z": 4.0, "y": 0, "yawDeg": 20 },
     { "type": "mysteryBox", "zone": "cargo", "x": -1.1, "z": 3.6, "y": 0, "yawDeg": 0 },
-    { "type": "backpack", "zone": "cargo", "x": -1.1, "z": 3.6, "y": 0.4, "yawDeg": 0 }
+    { "type": "backpack", "zone": "cargo", "x": -1.1, "z": 3.6, "y": 0.4, "yawDeg": 0 },
+    { "type": "parachute", "zone": "cargo", "x": 0.55, "z": 1.7, "y": 0, "yawDeg": 0 }
   ]
 }

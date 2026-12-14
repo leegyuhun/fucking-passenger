@@ -170,6 +170,24 @@ Portrait (one hand)                    Landscape (two hands)
   and things sent out of the window. "한 판 더" starts a new round.
 - The guide card now sits below the score pill in portrait.
 
+## Start, missions and big events (S7)
+
+- **Start card** for a few seconds at the start (under the guide card): the weather and time of day, and the round's
+  three missions. Night dims the cabin and puts more passengers to sleep; bumpy weather and storms bring turbulence
+  more often and harder. The score pill counts missions done ("미션 1/3"); a finished mission shows a banner and its
+  bonus.
+- **Big events** (each once a round, a banner and a bonus):
+  - 동물 대탈출 — open every pet cage in the hold (situation button "케이지 풀어주기"): the animals run loose and knock
+    people over.
+  - 슬라이드 대참사 — the emergency exit in front of the exit row ("비상구 열기"): the slide blows up across the aisle,
+    knocks over whoever is there and lets the air out.
+  - 엔진 화재 쇼 — something heavy sucked out of a broken window: flames outside, the captain's announcement, rough air.
+  - 비상 착륙 — with both pilots down, a yoke offers "조종간 잡고 비상 착륙": ends the round (field, sea or highway).
+  - 낙하산 탈출 — grab the parachute in the hold; with a window or the exit open, "낙하산 메고 뛰어내리기" ends the round.
+  - 동체 분리 — enough breaches plus a hard tilt: the tail comes off and the round ends.
+- An ending event plays out live for a few seconds with the controls off, then the highlights and the result card,
+  which also lists the missions (☑ done) and the big events seen.
+
 ## Never stuck
 
 Everything held (stick, keys, look drag, waiting presses) is released when the finger lifts or the pointer is

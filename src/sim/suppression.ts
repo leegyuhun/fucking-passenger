@@ -19,8 +19,9 @@ export interface RoundConfig {
   highlights: { count: number; captureDelaySeconds: number; minPoints: number; playSpeed: number };
   endings: Record<RoundEnd, string>;
 }
-export type RoundEnd = 'suppressed' | 'timeUp';
-export const ROUND_ENDS: readonly RoundEnd[] = ['suppressed', 'timeUp'];
+/** How a round ends: suppressed, time up, or a big event that ends it (S7). */
+export type RoundEnd = 'suppressed' | 'timeUp' | 'emergencyLanding' | 'parachute' | 'separation';
+export const ROUND_ENDS: readonly RoundEnd[] = ['suppressed', 'timeUp', 'emergencyLanding', 'parachute', 'separation'];
 
 export class Suppression {
   /** 0..1. */

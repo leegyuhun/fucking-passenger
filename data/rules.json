@@ -8,7 +8,11 @@
     "open": { "name": "열기", "situation": { "label": "{name} 열기", "interest": 2 } },
     "yank": { "name": "꺾기", "situation": { "label": "{name} 꺾기", "interest": 4 } },
     "switchOff": { "name": "끄기", "situation": { "label": "{name} 끄기", "interest": 4 } },
-    "smash": { "name": "깨기", "situation": { "label": "{name} 깨기", "interest": 4 } }
+    "smash": { "name": "깨기", "situation": { "label": "{name} 깨기", "interest": 4 } },
+    "release": { "name": "풀어주기", "situation": { "label": "{name} 풀어주기", "interest": 4 } },
+    "land": { "name": "비상 착륙", "situation": { "label": "{name} 잡고 비상 착륙", "interest": 6 } },
+    "jumpOut": { "name": "뛰어내리기", "situation": { "label": "{name} 메고 뛰어내리기", "interest": 6 } },
+    "pullHandle": { "name": "손잡이 당기기", "situation": { "label": "{name} 열기", "interest": 5 } }
   },
   "rules": [
     { "when": "spill", "tag": "liquid", "effects": ["puddle", "empty"], "noise": "spill" },
@@ -22,6 +26,11 @@
     { "when": "knockedOut", "tag": "pilot", "effects": ["autopilotOff"], "noise": null },
     { "when": "lurch", "tag": "person", "effects": ["knockOut"], "noise": "lurch" },
     { "when": "suction", "tag": "person", "effects": ["knockOut"], "noise": null },
-    { "when": "suction", "tag": "loose", "effects": ["pull"], "noise": null }
+    { "when": "suction", "tag": "loose", "effects": ["pull"], "noise": null },
+    { "when": "release", "tag": "cage", "effects": ["release"], "noise": "spill" },
+    { "when": "pullHandle", "tag": "exit", "effects": ["deploySlide", "breach"], "noise": "breach" },
+    { "when": "land", "tag": "unmanned", "effects": ["emergencyLanding"], "noise": "lurch" },
+    { "when": "jumpOut", "tag": "parachute", "effects": ["escape"], "noise": null },
+    { "when": "suckedOut", "tag": "heavy", "effects": ["engineFire"], "noise": null }
   ]
 }

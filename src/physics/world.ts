@@ -313,6 +313,29 @@ export class PhysicsWorld {
     return gone;
   }
 
+  /** Object i waits out of the world (an animal still in its cage, S7): no body, not drawn, not counted broken. */
+  park(i: number): void {
+    this.bodies[i].setEnabled(false);
+    this.colliders[i].setCollisionGroups(NO_GROUPS);
+    this.state[i] = BROKEN;
+  }
+  /** A parked object comes in at (x, y, z) moving at v (launched for `launch` s at chain depth `chain`). */
+  unpark(i: number, x: number, y: number, z: number, v: Vec3, launch: number, chain: number): void {
+    const b = this.bodies[i];
+    b.setTranslation({ x, y, z }, true); b.setEnabled(true); b.setLinvel(v, true);
+    this.colliders[i].setCollisionGroups(OBJECT_GROUPS);
+    this.state[i] = RESTING; this.grace[i] = this.cfg.breakGraceSeconds;
+    this.launched[i] = launch; this.chain[i] = Math.min(MAX_CHAIN, chain);
+    this.pos[i * 3] = x; this.pos[i * 3 + 1] = y; this.pos[i * 3 + 2] = z;
+  }
+  /** A running animal (S7): its horizontal speed becomes (vx, vz), keeping what it falls; it counts as launched. */
+  run(i: number, vx: number, vz: number, launch: number, chain: number): void {
+    if (this.state[i] !== RESTING) return;
+    const b = this.bodies[i], lv = b.linvel();
+    b.setLinvel({ x: vx, y: lv.y, z: vz }, true);
+    if (this.launched[i] < launch) { this.launched[i] = launch; this.chain[i] = Math.min(MAX_CHAIN, chain); }
+  }
+
   /** Object i leaves the plane (through a breach): gone without pieces. */
   private remove(i: number, depth: number): void {
     const p = this.bodies[i].translation();

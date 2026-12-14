@@ -1,13 +1,13 @@
 // Browser smoke check of the built game (npm run test:browser builds first). Headless Chromium with SwiftShader and
 // emulated touch: it is a functional check, not device or performance evidence. Screenshots go to
-// docs/sprints/sprint-006/evidence/ (git-ignored).
+// docs/sprints/sprint-007/evidence/ (git-ignored).
 import { chromium } from '@playwright/test';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { preview } from 'vite';
 
-const evidence = resolve(process.env.FP_EVIDENCE || 'docs/sprints/sprint-006/evidence');
+const evidence = resolve(process.env.FP_EVIDENCE || 'docs/sprints/sprint-007/evidence');
 await mkdir(evidence, { recursive: true });
 const server = await preview({ preview: { port: 0, host: '127.0.0.1' }, logLevel: 'silent' });
 const url = server.resolvedUrls.local[0];
@@ -16,12 +16,14 @@ const results = [], errors = [];
 const check = (ok, name, detail = '') => { results.push({ ok, name }); console.log(`${ok ? '✓' : '✗'} ${name}${detail ? ` (${detail})` : ''}`); if (!ok) process.exitCode = 1; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function open(viewport, touch, storage) {
+// Checks before S7 run on the data's own start (`?start=data`: first weather and time of day, the passengers as placed);
+// the S7 checks open a random start.
+async function open(viewport, touch, storage, random = false) {
   const ctx = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch, deviceScaleFactor: 1, storageState: storage });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  await page.goto(url);
+  await page.goto(random ? url : `${url}${url.includes('?') ? '&' : '?'}start=data`);
   await page.waitForFunction(() => window.__fp && window.__fp.snapshot().frame > 5, null, { timeout: 30000 });
   return { ctx, page, snap: () => page.evaluate(() => window.__fp.snapshot()) };
 }
@@ -275,7 +277,7 @@ try {
     for (let k = 0; k < 80 && !level; k++) { await page.evaluate(() => window.__fp.suppress(0)); await sleep(500); level = (await snap()).flight.autopilot; }
     check(level, 'the copilot levels the plane and the autopilot comes back on');
     // A window seat on the right, facing the window: break it.
-    await page.evaluate(() => { window.__fp.suppress(0); window.__fp.place(1.3, 5.0, -90); }); await sleep(700);
+    await page.evaluate(() => { window.__fp.suppress(0); window.__fp.place(1.3, 7.6, -90); }); await sleep(700);
     s = await snap();
     check(s.situation.kind === 'window' && s.situation.label === '창문 깨기', 'by a window the button reads 창문 깨기', s.situation.label);
     await tapButton(page, 'situation');
@@ -321,6 +323,71 @@ try {
     await page.evaluate(() => window.__fp.timeLeft(1));
     const timeUp = await page.waitForFunction(() => window.__fp.snapshot().round.result, null, { timeout: 30000 }).then(() => true, () => false);
     check(timeUp && await page.locator('#result h2').textContent() === '착륙했다 — 운항 종료', 'the clock running out ends the round too');
+    await ctx.close();
+  }
+  // ── S7: the random start card and missions; big events from rules — cages (stampede), the exit (slide), the
+  //    parachute ending; free yokes after both pilots are down (emergency landing) ──
+  {
+    const { ctx, page, snap } = await open({ width: 390, height: 844 }, true, undefined, true);
+    await page.evaluate(() => window.__fp.autoReplay(false));
+    let s = await snap();
+    const startCard = await page.locator('#start-card').boundingBox();
+    check(s.start.missions.length === 3 && s.cards.start.includes('이번 판 미션') && startCard && startCard.y > (await page.locator('#tutorial').boundingBox()).y,
+      'a round starts with a start card: weather, time of day and three missions, under the guide card', `${s.start.weather} ${s.start.time} ${s.start.missions}`);
+    await page.screenshot({ path: `${evidence}/s7-start.png` });
+    await page.evaluate(() => window.__fp.setMissions(['slide', 'pets', 'parachute']));
+    // The exit at the front of the exit row.
+    await page.evaluate(() => window.__fp.place(-1.2, 4.0, 90)); await sleep(900);
+    s = await snap();
+    check(s.situation.kind === 'exit', 'by the emergency exit the button reads 비상구 열기', s.situation.label);
+    await tapButton(page, 'situation'); await sleep(1500);
+    s = await snap();
+    check(s.slide && s.events.includes('slide') && s.breaches >= 1 && s.start.done[0], 'opening it blows the slide into the cabin and the air out: a big event and a mission', `breaches ${s.breaches}, banner ${s.cards.banner}`);
+    await page.evaluate(() => window.__fp.place(-0.2, 6.2, 0)); await sleep(1000);
+    await page.screenshot({ path: `${evidence}/s7-slide.png` });
+    // Every cage in the hold opened: the stampede.
+    const objs = await page.evaluate(() => { const o = []; for (let i = 0; i < window.__fp.snapshot().objects.count; i++) { const x = window.__fp.object(i); if (x.type === 'petCage' || x.type === 'parachute') o.push({ i, ...x }); } return o; });
+    for (const c of objs.filter((o) => o.type === 'petCage')) {
+      await page.evaluate(([x, z]) => { window.__fp.suppress(0); window.__fp.place(x > 0 ? x - 0.8 : x + 0.8, z, x > 0 ? -90 : 90); }, [c.x, c.z]); await sleep(900);
+      await tapButton(page, 'situation'); await sleep(600);
+    }
+    await sleep(1200);
+    s = await snap();
+    check(s.cagesOpened === 3 && s.animalsOut >= 3 && s.events.includes('stampede') && s.start.done[1], 'every cage opened: the animals run loose (stampede)', `animals ${s.animalsOut}`);
+    await page.screenshot({ path: `${evidence}/s7-stampede.png` });
+    // The parachute, with the exit open: jump.
+    const p = objs.find((o) => o.type === 'parachute');
+    for (const [dx, dz, yaw] of [[0.5, 0, 90], [-0.5, 0, -90], [0, -0.5, 180]]) {
+      await page.evaluate(([x, z, a]) => { window.__fp.suppress(0); window.__fp.place(x, z, a); }, [p.x + dx, p.z + dz, yaw]); await sleep(900);
+      if ((await snap()).objects.targetType === 'parachute') break;
+    }
+    await tapButton(page, 'grab'); await sleep(600);
+    s = await snap();
+    check(s.situation.label.includes('뛰어내리기'), 'holding the parachute the button reads 낙하산 메고 뛰어내리기', s.situation.label);
+    await tapButton(page, 'situation');
+    const jumped = await page.waitForFunction(() => window.__fp.snapshot().round.end === 'parachute', null, { timeout: 10000 }).then(() => true, () => false);
+    check(jumped, 'jumping ends the round with the parachute escape');
+    const shown = await page.waitForFunction(() => window.__fp.snapshot().round.result, null, { timeout: 60000 }).then(() => true, () => false);
+    await page.screenshot({ path: `${evidence}/s7-result.png` });
+    const done = await page.locator('#result .result-missions li.done').count();
+    check(shown && await page.locator('#result h2').textContent() === '낙하산 탈출!' && done === 3, 'the result screen shows the escape ending and the three missions done', `${done} done`);
+    await ctx.close();
+  }
+  {
+    const { ctx, page, snap } = await open({ width: 390, height: 844 }, true, undefined, true);
+    await page.evaluate(() => window.__fp.autoReplay(false));
+    const pilots = await page.evaluate(() => { const o = []; for (let i = 0; i < window.__fp.snapshot().npcs.count; i++) if (window.__fp.npc(i).cockpit) o.push(i); return o; });
+    await page.evaluate(() => window.__fp.place(-0.6, -3.2, 0)); await sleep(900);
+    let s = await snap();
+    const before = s.situation.label;
+    for (const i of pilots) await page.evaluate((k) => window.__fp.knockOut(k), i);
+    await page.evaluate(() => window.__fp.suppress(0)); await sleep(900);
+    s = await snap();
+    check(!before.includes('착륙') && s.situation.label.includes('비상 착륙'), 'with both pilots down the yoke offers the emergency landing', `${before} → ${s.situation.label}`);
+    await tapButton(page, 'situation');
+    const landed = await page.waitForFunction(() => window.__fp.snapshot().round.result, null, { timeout: 60000 }).then(() => true, () => false);
+    const title = await page.locator('#result h2').textContent();
+    check(landed && title.startsWith('비상 착륙!'), 'it ends the round with the emergency landing', title);
     await ctx.close();
   }
   // ── Landscape phone, first start ──

@@ -40,6 +40,8 @@ export class Score {
     return t[Math.min(d, t.length) - 1];
   }
   /** Scores an incident of `kind` at chain `depth` (1 = direct). */
+  /** A flat bonus (a mission done, a big event, S7): no combo, no multiplier. */
+  bonus(points: number): void { this.total += points; }
   add(kind: ScoreEvent, depth: number, out: Scored): Scored {
     this.combo = this.comboLeft > 0 ? this.combo + 1 : 1;
     this.comboLeft = this.cfg.comboSeconds;

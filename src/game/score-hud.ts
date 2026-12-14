@@ -4,6 +4,7 @@
 import type { ScoringConfig } from '../sim/scoring';
 
 export const SCORE_TEXT = Object.freeze({
+  missions: (done: number, total: number) => `미션 ${done}/${total}`,
   combo: (n: number, m: number) => `${n}콤보 ×${m}`,
   replay: '리플레이',
   highlight: (i: number, n: number) => `하이라이트 ${i}/${n}`,
@@ -22,6 +23,8 @@ export interface ScoreHud {
   /** Suppression gauge (0..1) and its stage name ('' below the first stage); seconds left in the round. */
   setGauge(value: number, stage: string): void;
   setTime(secondsLeft: number, warn: boolean): void;
+  /** Missions done of the round's (S7). */
+  setMissions(done: number, total: number): void;
   update(dt: number): void;
   dispose(): void;
 }
@@ -32,10 +35,10 @@ export function installScoreHud(doc: Document, cfg: ScoringConfig): ScoreHud {
   const pill = el('div', 'score'), total = el('strong', ''), combo = el('span', 'combo'), bar = el('i', 'combo-bar');
   combo.hidden = true; combo.append(bar);
   // Suppression gauge under the score (PRD 6.1 / NFR-05: always readable), the stage name, and the round clock.
-  const gauge = el('div', '', 'gauge'), fill = el('i', '', 'gauge-fill'), stageEl = el('span', '', 'gauge-stage'), clock = el('span', '', 'clock');
+  const gauge = el('div', '', 'gauge'), fill = el('i', '', 'gauge-fill'), stageEl = el('span', '', 'gauge-stage'), clock = el('span', '', 'clock'), goals = el('span', '', 'goals');
   gauge.append(fill); stageEl.hidden = true;
   // First row: the score and the round clock.
-  const top = el('div', '', 'score-top'); top.append(total, clock);
+  const top = el('div', '', 'score-top'); top.append(total, clock, goals);
   pill.append(top, combo, gauge, stageEl);
   const banner = el('div', 'replay'); banner.textContent = SCORE_TEXT.replay; banner.hidden = true;
   const bars = [el('div', '', 'letterbox top'), el('div', '', 'letterbox bottom')]; for (const b of bars) b.hidden = true;
@@ -69,6 +72,7 @@ export function installScoreHud(doc: Document, cfg: ScoringConfig): ScoreHud {
       if (v !== shownGauge) { shownGauge = v; fill.style.transform = `scaleX(${(v / 100).toFixed(2)})`; gauge.classList.toggle('hot', value >= 0.75); }
       if (stage !== shownStage) { shownStage = stage; stageEl.textContent = stage; stageEl.hidden = stage === ''; }
     },
+    setMissions(done, total) { const t = SCORE_TEXT.missions(done, total); if (goals.textContent !== t) goals.textContent = t; },
     setTime(left, warn) {
       const t = SCORE_TEXT.time(Math.ceil(left));
       if (t !== shownClock) { shownClock = t; clock.textContent = t; }

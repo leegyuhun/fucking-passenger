@@ -19,7 +19,7 @@ function part(v: unknown, l: string): Part {
 }
 
 function type(id: string, v: unknown, tagIds: Set<string>): ObjectType {
-  const l = `objects.types.${id}`, x = obj(v, l, ['name', 'tags', 'mass', 'collider', 'parts', 'break', 'liquid']);
+  const l = `objects.types.${id}`, x = obj(v, l, ['name', 'tags', 'mass', 'collider', 'parts', 'break', 'liquid', 'release']);
   const tags = arr(x, 'tags', l, 1).map((t, i) => {
     if (typeof t !== 'string' || !tagIds.has(t)) throw new DataError(`${l}.tags[${i}]: unknown tag ${String(t)}`);
     return t;
@@ -42,10 +42,17 @@ function type(id: string, v: unknown, tagIds: Set<string>): ObjectType {
     liquid = { amount: num(q, 'amount', ll, 0.05, 4), color, contentsPart: q.contentsPart === null ? null : int(q, 'contentsPart', ll, 0, parts.length - 1) };
   }
   if (tags.includes('liquid') !== (liquid !== null)) throw new DataError(`${l}.liquid: expected a liquid spec exactly when the type has the liquid tag`);
+  let release: ObjectType['release'] = null;
+  if (x.release !== null) {
+    const rl = `${l}.release`, r: Obj = obj(x.release, rl, ['animal', 'firstPart', 'lastPart']);
+    const firstPart = int(r, 'firstPart', rl, 0, parts.length - 1);
+    release = { animal: str(r, 'animal', rl), firstPart, lastPart: int(r, 'lastPart', rl, firstPart, parts.length - 1) };
+  }
+  if (tags.includes('cage') !== (release !== null)) throw new DataError(`${l}.release: expected a release spec exactly when the type has the cage tag`);
   return {
     id, name: str(x, 'name', l), tags, mass: num(x, 'mass', l, 0.05, 200),
     collider: { shape: oneOf(c, 'shape', cl, SHAPE_KINDS), size: vec3(c, 'size', cl, 0.02, 3) },
-    parts, break: brk, liquid, weight: weightOf(tags), loose: tags.includes('loose'),
+    parts, break: brk, liquid, release, weight: weightOf(tags), loose: tags.includes('loose'),
   };
 }
 
@@ -61,6 +68,10 @@ export function validateObjects(v: unknown, tags: TagsConfig = tagsConfig, cabin
     types[id] = type(id, t, tagIds);
   }
   if (Object.keys(types).length === 0) throw new DataError(`${L}.types: expected at least one type`);
+  for (const t of Object.values(types)) {
+    const a = t.release && types[t.release.animal];
+    if (t.release && (!a || !a.tags.includes('animal') || !a.loose)) throw new DataError(`${L}.types.${t.id}.release.animal: expected a loose animal type`);
+  }
   const placements = arr(o, 'placements', L).map((p, i): Placement => {
     const l = `${L}.placements[${i}]`, x = obj(p, l, ['type', 'row', 'side', 'seat', 'spot', 'yawDeg']);
     const t = str(x, 'type', l);

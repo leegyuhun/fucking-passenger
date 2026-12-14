@@ -16,7 +16,7 @@ import { hitDeltaV, hitImpulse, hitImpulseScale, holdPoint, pickTarget, swing, t
 import { halfHeight, placeObjects, reachRadius } from '../sim/objects';
 import { blendParts, characterReach, flail, newPose as newBodyPose, PART_COUNT, poseParts, seatPose, standPose, startle } from '../sim/character';
 import { cockpitGeometry, planeGeometry, flying, inSeat, faceOf, knockOut, NoiseField, npcGeometry, NPC_GET_UP, placeNpcs, punchKnock, pushOutOfNpcs, standUpAt, updateNpc, type NoiseKind } from '../sim/npc';
-import { EV_BREAK, EV_GONE, EV_KNOCKOUT, EV_LAND, initPhysics, PhysicsWorld, RESTING } from '../physics/world';
+import { BROKEN, EV_BREAK, EV_GONE, EV_KNOCKOUT, EV_LAND, initPhysics, PhysicsWorld, RESTING } from '../physics/world';
 import { RuleBook, situationLabel, type Rule, type Verb } from '../sim/rules';
 import { Puddles, slips, slipSpin, slipVelocity } from '../sim/liquid';
 import { pickSituation } from '../sim/situation';
@@ -39,6 +39,12 @@ import type { Fixture } from '../sim/cabin';
 import { HighlightPicker, Round, Suppression, type RoundEnd } from '../sim/suppression';
 import { suppressionConfig } from '../data/suppression';
 import { roundConfig } from '../data/round';
+import { mixPlacements, MissionTracker, newStats, rollStart } from '../sim/start';
+import { startConfig } from '../data/start';
+import { missionsConfig } from '../data/missions';
+import { BigEvents, type BigEvent } from '../sim/events';
+import { eventsConfig } from '../data/events';
+import { CARD_TEXT, installRoundCards } from './round-cards';
 import { installResultScreen } from './result-screen';
 import { Vec3 as PcVec3 } from 'playcanvas';
 import type { Part } from '../sim/objects';
@@ -88,6 +94,15 @@ const TILT_LAUNCH_SECONDS = 0.5;
 const MAX_DEPTH = 250, SUCTION_KNOCK_SHARE = 0.35;
 // The blanket stays on the player this long before the highlights (s).
 const BLANKET_HOLD_SECONDS = 0.8;
+// S7: mixes the start seed away from the physics RNG's; parked animals wait this far under the floor (m); the state tag
+// the yokes get with both pilots down; the object type a "bottles" mission counts.
+const START_SEED_OFFSET = 7919, PARKED_Y = -5, UNMANNED_TAG = 'unmanned', BOTTLE_TYPE = 'bottle';
+// A released animal: how fast it leaves its cage (m/s), how often it changes direction while running (s), how long
+// it counts as launched (knocking people over), and how long the slide takes to blow up (s).
+// Before the stampede animals run at this share of its speed, and sideways (across the narrow plane) at this share;
+// the slide is this wide either side of the exit (m); a "calm" mission counts while the gauge never passed this.
+const ANIMAL_CALM_SHARE = 0.55, ANIMAL_SIDEWAYS_SHARE = 0.5, SLIDE_HALF_WIDTH = 0.5, CALM_GAUGE = 0.5;
+const ANIMAL_OUT_SPEED = 2.5, ANIMAL_TURN_SECONDS = 0.7, ANIMAL_LAUNCH_SECONDS = 0.6, SLIDE_INFLATE_SECONDS = 0.45;
 
 /** Read-only state for browser checks (tests/browser/smoke.mjs). */
 export interface DebugSnapshot {
@@ -104,7 +119,18 @@ export interface DebugSnapshot {
   /** The round (S6): seconds left, how it ended, the ending phase, kept highlights, result shown; the gauge (0..1), its
    *  stage (-1 none), chasers, catches. */
   round: { left: number; end: string | null; phase: string; highlights: number; result: boolean }; gauge: number; stage: number; chasing: number; catches: number;
+  /** S7: the start roll and mission progress; big events fired; animals out, cages opened; slide and fire on; the
+   *  cards' text; passengers by type. */
+  start: { weather: string; time: string; missions: string[]; done: boolean[] }; events: string[]; animalsOut: number; cagesOpened: number;
+  slide: boolean; fire: boolean; cards: { start: string; banner: string }; types: Record<string, number>;
   npcs: { count: number; held: number; out: number; surprised: number; panic: number; thrown: number; knockouts: number; ragdolls: number };
+}
+
+/** Two #rrggbb tints multiplied (the time of day's sky through the weather's). */
+function mulHex(a: string, b: string): string {
+  const x = parseInt(a.slice(1), 16), y = parseInt(b.slice(1), 16);
+  const ch = (s: number) => Math.round(((x >> s) & 255) * ((y >> s) & 255) / 255);
+  return `#${((ch(16) << 16) | (ch(8) << 8) | ch(0)).toString(16).padStart(6, '0')}`;
 }
 
 function safeInsets(doc: Document): Insets {
@@ -115,8 +141,20 @@ function safeInsets(doc: Document): Insets {
 export async function runGame(app: Application, canvas: HTMLCanvasElement): Promise<void> {
   await initPhysics();
   const doc = document, cabin = buildCabin(cabinConfig), scene = buildScene(app, cabin, cc.player);
+  // The round's start (S7): weather, time of day, the passenger mix and three missions, from a clock seed.
+  // Checks only: `?start=data` keeps the data's own start (first weather and time of day, the passengers as placed).
+  const dataStart = new URLSearchParams(location.search).get('start') === 'data';
+  const startRng = new Rng(Date.now() + START_SEED_OFFSET), start = rollStart(startConfig, missionsConfig, startRng);
+  if (dataStart) { start.weather = startConfig.weather[0]; start.time = startConfig.time[0]; }
+  const npcSetup = dataStart ? npcsConfig : { ...npcsConfig, placements: mixPlacements(npcsConfig.placements, start.time.mix, startRng) };
   const placed = placeObjects(cabin, cabinConfig, objectsConfig);
-  const npcs = placeNpcs(cabin, cabinConfig, npcsConfig, cc.torso.depth), geo = npcGeometry(cabin, cabinConfig, FLEE_MARGIN);
+  // The animals in the cages wait out of the world until let out: one per cage, and enough for the stampede.
+  const cages = placed.filter((o) => o.type.release).map((o) => o.id), animals: number[] = [];
+  for (let k = 0; k < (cages.length ? Math.max(cages.length, eventsConfig.events.stampede.animals) : 0); k++) {
+    const type = objectsConfig.types[placed[cages[k % cages.length]].type.release!.animal];
+    animals.push(placed.length); placed.push({ id: placed.length, type, x: 0, y: PARKED_Y, z: 0, yaw: 0 });
+  }
+  const npcs = placeNpcs(cabin, cabinConfig, npcSetup, cc.torso.depth), geo = npcGeometry(cabin, cabinConfig, FLEE_MARGIN);
   const cockpitGeo = cockpitGeometry(cabin, cabinConfig, FLEE_MARGIN / 2), geoOf = (i: number) => (npcs[i].cockpit ? cockpitGeo : npcs[i].staff || npcs[i].chasing ? planeGeo : geo);
   const planeGeo = planeGeometry(cabin, cabinConfig, FLEE_MARGIN / 2);
   const noise = new NoiseField(npcsConfig.noise);
@@ -129,23 +167,40 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
     landSpeed: npcsConfig.landSpeed, knockout: npcsConfig.knockout,
   });
   const people = world.people!;
+  for (const a of animals) world.park(a);
   const objectsView = buildObjectsView(app, placed, physicsConfig.piecePool, ic.throw.arcPoints);
   // Rules (S3): what each verb or event does to a thing follows from its tags (data/rules.json). A liquid container
   // still holding liquid carries its `liquid` tag; once empty, rules see its tags without it.
   const rules = new RuleBook(rulesConfig), puddles = new Puddles(liquidsConfig), rng = new Rng(Date.now());
   const liquidKinds = [...new Set(placed.filter((o) => o.type.liquid).map((o) => o.type.liquid!.color))];
   const full = new Uint8Array(placed.length).map((_, i) => (placed[i].type.liquid ? 1 : 0));
-  const emptyTags = placed.map((o) => o.type.tags.filter((t) => t !== 'liquid'));
-  const tagsOf = (i: number): readonly string[] => (full[i] ? placed[i].type.tags : emptyTags[i]);
+  // What rules see of each object now: an emptied container loses `liquid`, an opened cage `cage`.
+  const liveTags = placed.map((o) => [...o.type.tags]);
+  const tagsOf = (i: number): readonly string[] => liveTags[i];
+  const dropTag = (i: number, t: string) => { const k = liveTags[i].indexOf(t); if (k >= 0) liveTags[i].splice(k, 1); };
   const aisleHalf = cabinConfig.aisleWidth / 2, doors = cabin.binDoors, doorT = new Float32Array(doors.length).fill(-1);
   const fixtures = buildFixturesView(app, doors, binsConfig, liquidsConfig.pool, liquidKinds.length ? liquidKinds : ['#6b3d1c']);
   let binsOpened = 0, slipCount = 0;
   // The plane (S5): autopilot and tilt, turbulence, breaches; the cockpit, galley, toilets and hold on screen.
-  const flight = new Flight(flightConfig), breaches = new Breaches(flightConfig.breach), planeView = buildPlaneView(app, cabin, cabinConfig, roundConfig.blanket);
+  // The weather sets how often turbulence comes and how strong it is.
+  const flight = new Flight({ ...flightConfig, turbulence: { ...flightConfig.turbulence, meanGapSeconds: flightConfig.turbulence.meanGapSeconds * start.weather.turbulenceGapScale, strength: start.weather.turbulenceStrength } }), breaches = new Breaches(flightConfig.breach), planeView = buildPlaneView(app, cabin, cabinConfig, roundConfig.blanket);
   // The round (S6): the gauge, the clock, chasers' catches, the best moments kept for the end.
+  // Time of day and weather on screen; the start card (S7).
+  scene.setMood(start.time.ambient, mulHex(start.time.sky, start.weather.sky));
   const gauge = new Suppression(suppressionConfig), round = new Round(roundConfig), picker = new HighlightPicker(roundConfig.highlights);
-  const ending = { phase: 'play' as 'play' | 'blanket' | 'highlights' | 'result', t: 0, end: null as RoundEnd | null, slots: [] as number[], next: 0 };
+  const ending = { phase: 'play' as 'play' | 'event' | 'blanket' | 'highlights' | 'result', t: 0, end: null as RoundEnd | null, slots: [] as number[], next: 0 };
   let catches = 0, shoveT = 0;
+  // S7: mission progress, the big events, the cards; animals let out, the slide, the engine fire.
+  const stats = newStats();
+  let missions = new MissionTracker(start.missions);
+  const doneNow: number[] = [], bigEvents = new BigEvents(eventsConfig);
+  const cards = installRoundCards(document);
+  let animalsOut = 0, cagesOpened = 0, gaugePeak = 0, tiltCount = 0, breachCount = 0, fireOn = false, eventEnd: BigEvent | null = null;
+  const animalT = new Float32Array(placed.length), slide = { on: false, t: 0, x: 0, z: 0 };
+  let moveSolids: readonly { box: Box }[] = cabin.solids;
+  const unmannedTags = [...fixturesConfig.yoke.tags, UNMANNED_TAG];
+  cards.start(CARD_TEXT.conditions(start.weather.name, start.time.name), start.missions.map((m) => m.text), startConfig.cardSeconds);
+  const landingSite = eventsConfig.landingSites[Math.floor(startRng.next() * eventsConfig.landingSites.length)];
   const gravity = { x: 0, y: 0, z: 0 }, pullV = { x: 0, y: 0, z: 0 };
   // What the suction drags along: things the rules give `pull` for the suction event.
   const pullable = new Uint8Array(placed.length);
@@ -270,11 +325,14 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
   app.on('update', (dt: number) => {
     frame++;
     if (replay.active) { playReplay(dt); return; }
-    if (ending.phase !== 'play') { endingFrame(dt); return; }
+    if (ending.phase !== 'play' && ending.phase !== 'event') { endingFrame(dt); return; }
+    // A big event that ends the round plays out live (S7) with the controls off, then the highlights.
+    if (ending.phase === 'event') eventFrame(dt);
     if (takePress(input, 'view')) setMode(toggleView(mode));
     takeLook(input, drag);
     dragLook(look, drag.dx, drag.dy, inputConfig.look.touchDegPerPx, cameraConfig);
     moveAxes(input, axes);
+    if (ending.phase === 'event') { axes.x = 0; axes.y = 0; }
     wishFromInput(axes.x, axes.y, look.yaw, wish);
     // Standing passengers shove the player first, so the step's collision pass keeps them out of seats and walls,
     // and a shove never counts as walking (guide step 1).
@@ -292,7 +350,7 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
       breaches.pull(body.x, body.y + 1, body.z, pullV);
       if (pullV.x !== 0 || pullV.z !== 0) { body.vx += pullV.x * flightConfig.breach.playerShare * dt; body.vz += pullV.z * flightConfig.breach.playerShare * dt; grip = liquidsConfig.playerGrip; }
     }
-    stepBody(body, wish, takePress(input, 'jump'), dt, movementConfig, cabin.solids, cabin.height, grip);
+    stepBody(body, wish, takePress(input, 'jump'), dt, movementConfig, moveSolids, cabin.height, grip);
     const moved = Math.hypot(body.x - px, body.z - pz);
     walked += moved; stride += moved;
 
@@ -352,17 +410,19 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
     replayBuf.record(time);
     if (replay.pending) startReplay();
     keepHighlight(time);
+    s7(dt);
     gauge.step(dt);
     const st = gauge.stage();
     scoreHud.setGauge(gauge.value, st >= 0 ? suppressionConfig.stages[st].name : '');
     scoreHud.setTime(round.left(), round.left() <= roundConfig.warnSeconds);
-    const end = round.step(dt, gauge.full());
+    const end = ending.phase === 'play' ? round.step(dt, gauge.full()) : null;
     if (end) startEnding(end);
   });
 
   /** One incident scores (PRD 5): points × indirect × combo, a pop-up where it happened, a rising "뿅"; a chain deep
    *  enough asks for the slow-motion replay. */
   function incident(kind: ScoreEvent, depth: number, x: number, y: number, z: number): void {
+    if (kind === 'tilt') tiltCount++;
     score.add(kind, depth, scored);
     gauge.add(kind); picker.scored(scored.points, time);
     lastIncident.x = x; lastIncident.y = y; lastIncident.z = z;
@@ -381,7 +441,8 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
   function startEnding(end: RoundEnd): void {
     ending.end = end; ending.t = 0;
     keepHighlight(Infinity);   // the moment that ended the round is still waiting for its capture delay
-    ending.phase = end === 'suppressed' ? 'blanket' : 'highlights';
+    ending.phase = end === 'suppressed' ? 'blanket' : eventEnd ? 'event' : 'highlights';
+    if (ending.phase === 'event') return;
     hud.setSituation(null); fixtures.update(doorT, puddles, null, time);
     if (ending.phase === 'highlights') { ending.slots = picker.order(); ending.next = 0; nextHighlight(); }
   }
@@ -389,6 +450,17 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
   function keepHighlight(at: number): void {
     const slot = picker.due(at);
     if (slot >= 0) { highlightBufs[slot].copyFrom(replayBuf); highlightAt[slot * 3] = lastIncident.x; highlightAt[slot * 3 + 1] = lastIncident.y; highlightAt[slot * 3 + 2] = lastIncident.z; }
+  }
+  /** The live part of an ending big event: no controls; after its seconds, the highlights. */
+  function eventFrame(dt: number): void {
+    ending.t += dt;
+    takePress(input, 'grab'); takePress(input, 'hit'); takePress(input, 'jump'); takePress(input, 'situation'); takePress(input, 'view');
+    replay.pending = false;
+    if (eventEnd === 'parachute') playerView.root.enabled = false;
+    if (ending.t >= eventsConfig.events[eventEnd!].seconds) {
+      playerView.root.enabled = true; hud.setSituation(null);
+      ending.phase = 'highlights'; ending.slots = picker.order(); ending.next = 0; nextHighlight();
+    }
   }
   function endingFrame(dt: number): void {
     ending.t += dt;
@@ -398,7 +470,7 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
       if (ending.t >= roundConfig.blanket.seconds + BLANKET_HOLD_SECONDS) { planeView.setBlanket(0, 0, -1); ending.phase = 'highlights'; ending.slots = picker.order(); ending.next = 0; nextHighlight(); }
     }
     takePress(input, 'situation');
-    scoreHud.update(dt); hud.update(dt);
+    scoreHud.update(dt); hud.update(dt); cards.update(dt);
   }
   /** Plays the next kept highlight, best first; after the last, the result screen. */
   function nextHighlight(): void {
@@ -411,9 +483,100 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
     }
     ending.phase = 'result';
     results.show({
-      ending: roundConfig.endings[ending.end ?? 'timeUp'], score: score.total, bestCombo: score.bestCombo, deepest: score.deepest,
+      ending: roundConfig.endings[ending.end ?? 'timeUp'].replace('{site}', landingSite), score: score.total, bestCombo: score.bestCombo, deepest: score.deepest,
       knockouts: npcs.reduce((a, n) => a + n.knockouts, 0), broken: world.broken - suckedOut, gone: suckedOut,
+      missions: start.missions.map((m, k) => ({ text: m.text, done: missions.done[k] })),
+      events: [...bigEvents.fired].map((e) => eventsConfig.events[e].name),
     });
+  }
+
+  /** A bonus pop-up (a mission, a big event) over (x, y, z), when it is in front of the camera. */
+  function popupAt(x: number, y: number, z: number, points: number, label: string): void {
+    worldPt.set(x, y + POPUP_LIFT, z);
+    if (!cam.camera) return;
+    cam.camera.worldToScreen(worldPt, screenPt);
+    if (screenPt.z > 0) scoreHud.popup(screenPt.x, screenPt.y, points, label, '', true);
+  }
+  /** What rules see of fixture f: its tags, and `unmanned` on a yoke while both pilots are down. */
+  function fixTags(f: Fixture, unmanned = pilotsDown()): readonly string[] { return f.kind === 'yoke' && unmanned ? unmannedTags : fixturesConfig[f.kind].tags; }
+  /** Both pilots are down (knocked out or getting up): nobody holds the yokes. */
+  function pilotsDown(): boolean {
+    let pilots = 0, down = 0;
+    for (const n of npcs) if (n.cockpit) { pilots++; if (n.state === 'out' || n.state === 'up') down++; }
+    return pilots > 0 && down === pilots;
+  }
+  /** A big event happens (S7): its bonus and banner, once a round; one that ends the round plays out first. */
+  function fireEvent(e: BigEvent, x: number, y: number, z: number): void {
+    if (ending.phase !== 'play' || !bigEvents.fire(e)) return;
+    const spec = eventsConfig.events[e];
+    score.bonus(spec.bonus); popupAt(x, y, z, spec.bonus, spec.name);
+    cards.banner(spec.name, e === 'engineFire' ? eventsConfig.engineFire.announcement : e === 'emergencyLanding' ? landingSite : CARD_TEXT.bonus(spec.bonus), eventsConfig.bannerSeconds);
+    sfx.crash(); noise.add('breach', x, z);
+    if (e === 'emergencyLanding' || e === 'parachute' || e === 'slide' || e === 'engineFire') stats[e] = 1;
+    if (e === 'engineFire') { fireOn = true; flight.startTurbulence(eventsConfig.engineFire.turbulence, spec.seconds); }
+    if (e === 'emergencyLanding' || e === 'separation') flight.startTurbulence(1, spec.seconds);
+    if (e === 'stampede') for (const a of animals) if (world.state[a] === BROKEN && animalT[a] === 0) letOut(a, cabin.zones.cargo[0] + 1, depthNow());
+    if (spec.ends) { eventEnd = e; startEnding(e as RoundEnd); }
+  }
+  const depthNow = () => Math.min(MAX_DEPTH, flight.chain + 1);
+  /** An animal comes in at the cage (or the hold's door) and starts running. */
+  function letOut(a: number, z: number, depth: number, x = 0): void {
+    const ang = rng.next() * Math.PI * 2;
+    world.unpark(a, x, 0.4, z, { x: Math.cos(ang) * ANIMAL_OUT_SPEED, y: 1, z: Math.sin(ang) * ANIMAL_OUT_SPEED }, ANIMAL_LAUNCH_SECONDS, depth);
+    animalT[a] = ANIMAL_TURN_SECONDS; animalsOut++;
+  }
+  /** A cage is opened: its animal comes out and runs; the cage is empty. */
+  function releaseCage(i: number, depth: number): void {
+    const rel = placed[i].type.release!;
+    dropTag(i, 'cage'); objectsView.setParts(i, rel.firstPart, rel.lastPart, false); cagesOpened++; stats.cagesOpened = cagesOpened;
+    const a = animals.find((k) => world.state[k] === BROKEN && animalT[k] === 0 && placed[k].type.id === rel.animal);
+    if (a !== undefined) letOut(a, world.pos[i * 3 + 2], depth, world.pos[i * 3]);
+  }
+  /** The escape slide blows up from an exit, across the aisle: it knocks over whoever is in the way and blocks it. */
+  function deploySlide(f: Fixture): void {
+    const s = eventsConfig.slide, dir = -Math.sign(f.x), x1 = f.x + dir * s.length;
+    slide.on = true; slide.t = 0; slide.x = f.x; slide.z = f.z;
+    moveSolids = [...cabin.solids, { box: { x0: Math.min(f.x, x1), y0: 0, z0: f.z - SLIDE_HALF_WIDTH, x1: Math.max(f.x, x1), y1: s.height, z1: f.z + SLIDE_HALF_WIDTH } }];
+    for (const n of npcs) {
+      if (n.state === 'out' || Math.abs(n.z - f.z) > SLIDE_HALF_WIDTH * 2 || (n.x - f.x) * dir < 0 || (n.x - f.x) * dir > s.length) continue;
+      vel.x = dir * s.knockSpeed; vel.y = s.knockSpeed / 2; vel.z = Math.sign(n.z - f.z || 1) * s.knockSpeed / 2;
+      people.knockOut(n.id, vel, launch, 2); knockOut(n);
+    }
+    fireEvent('slide', f.x, f.y, f.z);
+  }
+  /** S7 each frame: animals running, the slide and the fire on screen, the events that build up, mission progress. */
+  function s7(dt: number): void {
+    for (const a of animals) {
+      if (animalT[a] === 0 || world.state[a] !== RESTING) continue;
+      if ((animalT[a] -= dt) > 0) continue;
+      animalT[a] = ANIMAL_TURN_SECONDS * (0.5 + rng.next());
+      const ang = rng.next() * Math.PI * 2, sp = eventsConfig.events.stampede.speed * (bigEvents.fired.has('stampede') ? 1 : ANIMAL_CALM_SHARE);
+      world.run(a, Math.cos(ang) * sp * ANIMAL_SIDEWAYS_SHARE, Math.sin(ang) * sp, ANIMAL_LAUNCH_SECONDS, 2);
+    }
+    if (slide.on) { slide.t += dt; planeView.setSlide(slide.x, slide.z, slide.t / SLIDE_INFLATE_SECONDS, eventsConfig.slide.length, eventsConfig.slide.height, eventsConfig.slide.color); }
+    planeView.setFire(fireOn, time);
+    const built = bigEvents.watch(breachCount, tiltCount, cagesOpened, cages.length);
+    if (built) fireEvent(built, body.x, body.y + EVENT_Y, body.z);
+    // Mission stats.
+    gaugePeak = Math.max(gaugePeak, gauge.value);
+    let pilotsOut = 0, crewOut = 0, securityOut = 0;
+    for (const n of npcs) {
+      if (n.cockpit && (n.state === 'out' || n.state === 'up')) pilotsOut++;
+      if (n.knockouts > 0 && n.type.tags.includes('crew')) crewOut++;
+      if (n.knockouts > 0 && n.type.tags.includes('security')) securityOut++;
+    }
+    stats.pilotsOut = Math.max(stats.pilotsOut, pilotsOut); stats.crewOut = crewOut; stats.securityOut = securityOut;
+    stats.broken = world.broken - suckedOut; stats.knockouts = npcs.reduce((a, n) => a + n.knockouts, 0);
+    stats.binsOpened = binsOpened; stats.suckedOut = suckedOut; stats.slips = slipCount; stats.bestCombo = score.bestCombo; stats.deepest = score.deepest;
+    stats.calmScore = gaugePeak < CALM_GAUGE ? score.total : 0; stats.masks = masksT >= 0 ? 1 : 0; stats.passengersThrown = people.thrown;
+    stats.reachedCargo = Math.max(stats.reachedCargo, body.z >= cabin.zones.cargo[0] ? 1 : 0); stats.tilts = tiltCount;
+    for (const k of missions.check(stats, doneNow)) {
+      const m = start.missions[k];
+      score.bonus(m.bonus); popupAt(body.x, body.y + EVENT_Y, body.z, m.bonus, CARD_TEXT.missionDone);
+      cards.banner(CARD_TEXT.missionDone, `${m.text}  ${CARD_TEXT.bonus(m.bonus)}`, eventsConfig.bannerSeconds);
+    }
+    scoreHud.setMissions(missions.count(), start.missions.length);
+    cards.update(dt);
   }
 
   /** Slow-motion replay (PRD 5): the last replaySeconds again at `speed`, from a 3rd-person camera orbiting the
@@ -477,7 +640,12 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
     return rules.apply(trigger, tagsOf(i), (r: Rule) => {
       for (const e of r.effects) {
         if (e === 'puddle' && full[i]) puddles.add(clampX(x), clampZ(z), placed[i].type.liquid!.amount, liquidKinds.indexOf(placed[i].type.liquid!.color), depth);
-        else if (e === 'empty') { full[i] = 0; objectsView.setContents(i, false); }
+        else if (e === 'empty') { full[i] = 0; dropTag(i, 'liquid'); objectsView.setContents(i, false); }
+        else if (e === 'release') releaseCage(i, depth);
+        else if (e === 'escape') {
+          if (breaches.active() > 0) fireEvent('parachute', body.x, body.y + EVENT_Y, body.z);
+          else hud.toast(CARD_TEXT.noWayOut);
+        }
       }
       if (r.noise) noise.add(r.noise, x, z);
     });
@@ -512,13 +680,17 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
 
   /** Carries out the rules of `trigger` on fixture f (S5): bank the plane, switch the autopilot off, break a window. */
   function onFixture(trigger: string, f: Fixture): number {
-    return rules.apply(trigger, fixturesConfig[f.kind].tags, (r: Rule) => {
+    return rules.apply(trigger, fixTags(f), (r: Rule) => {
       for (const e of r.effects) {
         if (e === 'bank') flight.yank(f.x < 0 ? -1 : 1, 1, rng);
         else if (e === 'autopilotOff') flight.disengage(1, rng);
         // A window breaks only while a breach slot is free (a broken window always pulls).
+        else if (e === 'emergencyLanding') fireEvent('emergencyLanding', f.x, f.y, f.z);
+        else if (e === 'deploySlide' && !slide.on) deploySlide(f);
         else if (e === 'breach' && !windowBroken[f.id] && !breaches.full()) {
-          windowBroken[f.id] = 1; breaches.open(f.x, f.y, f.z, 1); scene.breakWindow(f.part);
+          windowBroken[f.id] = 1; breaches.open(f.x, f.y, f.z, 1); breachCount++;
+          if (f.part >= 0) scene.breakWindow(f.part);
+          if (f.kind === 'window') stats.windowsBroken++;
           if (masksT < 0) masksT = 0;
           incident('breach', 1, f.x, f.y, f.z); sfx.crash();
         }
@@ -600,8 +772,10 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
         const c = npcBase + n.id, v = n.state === 'out' ? null : rules.situationVerb(n.type.tags);
         sitVerb[c] = v; sitInterest[c] = v ? v.situation!.interest : 0; sitX[c] = n.x; sitZ[c] = n.z;
       }
+      // With both pilots down the yokes are free (the `unmanned` state: an emergency landing, S7).
+      const unmanned = pilotsDown();
       for (const f of cabin.fixtures) {
-        const c = fixBase + f.id, v = windowBroken[f.id] ? null : rules.situationVerb(fixturesConfig[f.kind].tags);
+        const c = fixBase + f.id, v = windowBroken[f.id] ? null : rules.situationVerb(fixTags(f, unmanned));
         sitVerb[c] = v; sitInterest[c] = v ? v.situation!.interest : 0; sitX[c] = f.x; sitZ[c] = f.z;
       }
       pick = pickSituation(body.x, body.z, facing, sitX, sitZ, sitInterest, sitCount, ic.situation);
@@ -674,7 +848,12 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
       noise.add(NOISE_OF_EVENT[kind], ex, ez);
       if (kind === EV_BREAK && o >= 0) { incident('break', depth, ex, world.pos[o * 3 + 1], ez); sfx.crash(); onObject('break', o, ex, ez, depth + 1); }
       else if (kind === EV_KNOCKOUT) incident('knockOut', depth, ex, EVENT_Y, ez);
-      else if (kind === EV_GONE) { suckedOut++; incident('suckedOut', depth, ex, EVENT_Y, ez); }
+      else if (kind === EV_GONE) {
+        suckedOut++; incident('suckedOut', depth, ex, EVENT_Y, ez);
+        // Something heavy out of the window goes into an engine (S7).
+        if (o >= 0) rules.apply('suckedOut', tagsOf(o), (r: Rule) => { if (r.effects.includes('engineFire')) fireEvent('engineFire', ex, EVENT_Y, ez); });
+      }
+      if (kind === EV_BREAK && o >= 0 && placed[o].type.id === BOTTLE_TYPE) stats.brokenBottles++;
     }
     world.clearEvents();
     noise.step(dt);
@@ -847,12 +1026,15 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
     if (holding !== world.holding()) { holding = world.holding(); hud.setHolding(holding); }
   }
 
-  (window as unknown as { __fp: { snapshot(): DebugSnapshot; object(i: number): unknown; npc(i: number): unknown; parts(i: number): number[]; place(x: number, z: number, yawDeg: number): void; puddle(i: number): unknown; replayNow(): void; autoReplay(on: boolean): void; suppress(v: number): void; timeLeft(s: number): void } }).__fp = {
+  (window as unknown as { __fp: { snapshot(): DebugSnapshot; object(i: number): unknown; npc(i: number): unknown; parts(i: number): number[]; place(x: number, z: number, yawDeg: number): void; puddle(i: number): unknown; replayNow(): void; autoReplay(on: boolean): void; suppress(v: number): void; timeLeft(s: number): void; setMissions(ids: string[]): void; knockOut(i: number): void } }).__fp = {
     snapshot: () => ({
       frame, mode, orientation, x: body.x, y: body.y, z: body.z, yawDeg: look.yaw * DEG, cameraDistance: pose.distance, pulled: pose.pulled,
       camera: { x: pose.x, y: pose.y, z: pose.z }, cabin: { halfWidth: cabin.halfWidth, length: cabin.length, height: cabin.height, zMin: cabin.zMin, zMax: cabin.zMax },
       round: { left: round.left(), end: ending.end, phase: ending.phase, highlights: picker.order().length, result: results.visible() },
       gauge: gauge.value, stage: gauge.stage(), chasing: npcs.filter((n) => n.chasing).length, catches,
+      start: { weather: start.weather.id, time: start.time.id, missions: start.missions.map((m) => m.id), done: [...missions.done] },
+      events: [...bigEvents.fired], animalsOut, cagesOpened, slide: slide.on, fire: fireOn, cards: cards.shown(),
+      types: npcs.reduce((a, n) => { a[n.type.id] = (a[n.type.id] ?? 0) + 1; return a; }, {} as Record<string, number>),
       flight: { autopilot: flight.autopilot, roll: flight.roll, pitch: flight.pitch, turbulence: flight.turbulence, chain: flight.chain }, breaches: breaches.active(), masks: masksT >= 0, suckedOut,
       faded: fadedCount, avatarOpacity: avatarAlpha, tutorial: guide.step(), save: opened.status, layout,
       objects: { count: world.count, held: world.held, target, targetType: target < 0 ? '' : target < world.count ? world.types[target].id : 'passenger', broken: world.broken, thrown: world.thrown, pieces: world.activePieces() },
@@ -873,10 +1055,14 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
     autoReplay: (on: boolean) => { autoReplay = on; },
     /** Checks only: set the suppression gauge; set the seconds left in the round. */
     suppress: (v: number) => { gauge.value = v; },
+    /** Checks only: the round's missions become these (by id). */
+    setMissions: (ids: string[]) => { start.missions = ids.map((id) => missionsConfig.missions.find((m) => m.id === id)!); missions = new MissionTracker(start.missions); },
+    /** Checks only: knock passenger i out where they are. */
+    knockOut: (i: number) => { people.knockOut(i, { x: 0, y: 0, z: 0 }, 0, 2); knockOut(npcs[i]); },
     timeLeft: (s: number) => { round.elapsed = roundConfig.seconds - s; },
     replayNow: () => { replay.pending = true; replay.x = body.x; replay.y = body.y + EVENT_Y; replay.z = body.z; },
     puddle: (i: number) => ({ x: puddles.x[i], z: puddles.z[i], r: puddles.radius(i), active: puddles.active[i] }),
     npc: (i: number) => { const n = npcs[i]; people.torso(i, tmp); return { cockpit: n.cockpit, type: n.type.id, state: n.state, seated: n.seated, strolling: n.strolling, strollT: +n.strollT.toFixed(1), out: people.out[i], x: tmp.x, y: tmp.y, z: tmp.z }; },
   };
-  app.once('destroy', () => { results.dispose(); world.dispose(); scoreHud.dispose(); sfx.dispose(); disposeInput(); disposeSettings(); hud.dispose(); guide.dispose(); removeEventListener('resize', relayout); });
+  app.once('destroy', () => { results.dispose(); cards.dispose(); world.dispose(); scoreHud.dispose(); sfx.dispose(); disposeInput(); disposeSettings(); hud.dispose(); guide.dispose(); removeEventListener('resize', relayout); });
 }

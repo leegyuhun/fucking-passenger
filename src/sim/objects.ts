@@ -35,6 +35,9 @@ export interface ObjectType {
   break: BreakSpec | null;
   /** Present exactly when the type has the `liquid` tag. */
   liquid: LiquidSpec | null;
+  /** A cage (S7): the animal type that comes out when it is released, and the parts that show it inside (hidden
+   *  then). Present exactly when the type has the `cage` tag. */
+  release: { animal: string; firstPart: number; lastPart: number } | null;
   /** Derived from the tags. */
   weight: Weight; loose: boolean;
 }

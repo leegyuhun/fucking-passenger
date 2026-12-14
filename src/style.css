@@ -55,6 +55,21 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #9fd1fa; ove
 #score .gauge-stage { font: 800 11px system-ui, sans-serif; color: #ffb4a8; }
 #score .score-top { display: flex; align-items: baseline; gap: 10px; }
 #score .clock { padding: 0 6px; border-radius: 7px; color: #c9d6ff; font: 800 13px system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+#score .goals { color: #ffd23f; font: 800 12px system-ui, sans-serif; }
+/* Start card and event banner (S7, src/game/round-cards.ts): middle band, non-modal. */
+#start-card, #event-banner { position: fixed; left: 50%; transform: translateX(-50%); z-index: 4; pointer-events: none; text-align: center;
+  border-radius: 16px; color: #fff; font-family: system-ui, sans-serif; }
+#start-card { top: max(236px, calc(var(--safe-top) + 232px)); width: min(300px, calc(100vw - 32px)); padding: 12px 14px; background: rgba(29, 42, 68, 0.92); border: 3px solid #ffd23f; }
+#start-card .start-conditions { font: 800 15px system-ui, sans-serif; color: #c9d6ff; }
+#start-card h3 { margin: 8px 0 4px; font: 900 18px system-ui, sans-serif; color: #ffd23f; }
+#start-card ul { margin: 0; padding: 0; list-style: none; font: 700 15px system-ui, sans-serif; line-height: 1.5; }
+#event-banner { top: max(236px, calc(var(--safe-top) + 232px)); width: max-content; max-width: calc(100vw - 32px); padding: 10px 18px; background: #e63946; border: 3px solid #fff; box-shadow: 0 6px 0 rgba(0, 0, 0, 0.25); }
+#event-banner strong { display: block; font: 900 24px system-ui, sans-serif; }
+#event-banner span { font: 700 14px system-ui, sans-serif; }
+#result .result-missions { margin: 8px 0 12px; padding: 0; list-style: none; font: 700 14px system-ui, sans-serif; text-align: left; }
+#result .result-missions li::before { content: '☐ '; }
+#result .result-missions li.done { color: #2a9d8f; }
+#result .result-missions li.done::before { content: '☑ '; }
 #score .clock.warn { background: #e63946; color: #fff; }
 /* Result screen (S6). */
 #result { position: fixed; inset: 0; z-index: 6; display: flex; align-items: center; justify-content: center; background: rgba(15, 20, 35, 0.55); }
@@ -83,8 +98,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #9fd1fa; ove
    the button cluster or the player (the player stands in the lower half of the view). */
 #tutorial { position: fixed; top: max(112px, calc(var(--safe-top) + 108px)); left: 50%; transform: translateX(-50%); width: min(320px, calc(100vw - 24px)); z-index: 3;
   padding: 10px 12px; border-radius: 14px; background: rgba(29, 42, 68, 0.9); color: #fff; border: 2px solid #ffd23f; pointer-events: none; }
-/* Landscape: the card sits beside the score pill (the screen is wide enough), so it can stay higher. */
-@media (orientation: landscape) { #tutorial { top: max(70px, calc(var(--safe-top) + 66px)); } }
+/* Landscape: the card sits beside the score pill (the screen is wide enough), so it can stay higher; the start card
+   (S7) then goes beside the guide card's bottom. */
+@media (orientation: landscape) { #tutorial { top: max(70px, calc(var(--safe-top) + 66px)); } #start-card { top: max(150px, calc(var(--safe-top) + 146px)); } }
 #tutorial .tutorial-head { display: flex; align-items: center; gap: 8px; }
 #tutorial .tutorial-step { font: 800 12px system-ui, sans-serif; color: #1d2a44; background: #ffd23f; border-radius: 9px; padding: 1px 7px; font-variant-numeric: tabular-nums; }
 #tutorial .tutorial-step:empty { display: none; }
@@ -101,4 +117,5 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #9fd1fa; ove
 /* [hidden] last and specific enough that no display rule above overrides it. */
 #game[hidden], #error[hidden], #stick[hidden], #toast[hidden], #hint[hidden], #settings-menu[hidden], #tutorial[hidden],
 #settings-menu .settings-main[hidden], #settings-menu .settings-confirm[hidden], #settings-menu .settings-item[hidden],
-#score-hud .popup[hidden], #result[hidden], #score .gauge-stage[hidden], #score-hud .letterbox[hidden], #replay[hidden], #score .combo[hidden] { display: none; }
+#score-hud .popup[hidden], #result[hidden], #score .gauge-stage[hidden], #score-hud .letterbox[hidden], #replay[hidden], #score .combo[hidden],
+#start-card[hidden], #event-banner[hidden] { display: none; }

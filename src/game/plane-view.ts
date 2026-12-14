@@ -1,16 +1,18 @@
 // The rest of the plane on screen (S5, PRD 11 look): cockpit instruments (screens, the autopilot light that turns red
 // when it lets go, yokes that lean with the roll), the galley oven and coffee machine, toilet lids, the cargo hold's
-// cargo net, and the oxygen masks that drop over every row with the first breach. Presentation only.
+// cargo net, and the oxygen masks that drop over every row with the first breach; S7: the emergency exit doors, the
+// escape slide that blows up in the cabin, the engine fire outside. Presentation only.
 import { Color, Entity, StandardMaterial, type Application } from 'playcanvas';
 import type { Cabin, CabinConfig } from '../sim/cabin';
 
 // Presentation sizes (m), colours and timings.
 const YOKE = { column: 0.05, h: 0.22, bar: 0.32, grip: 0.06 }, SCREEN = { w: 0.32, h: 0.2, t: 0.02 }, LAMP = 0.07;
 const OVEN = { w: 0.5, h: 0.42, d: 0.04, y: 1.15 }, MASK = { size: 0.1, tube: 0.012, drop: 0.55, seconds: 0.5, sway: 0.15, swayHz: 1.3 };
+const EXIT = { w: 0.75, frame: 0.05, sign: { w: 0.3, h: 0.12 } }, SLIDE = { tube: 0.32, segments: 4 }, FIRE = { x: 4.2, y: 0.2, z: 5, size: 0.9, flickerHz: 9 };
 const NET = { bar: 0.03 }, BLANKET = { w: 0.9, t: 0.05, d: 0.8, hang: 0.9, restY: 1.0 };
 const C = {
   screen: '#3dd6ff', screen2: '#7bd389', panel: '#11151f', yoke: '#22223b', grip: '#e63946', on: '#7bd389', off: '#ff3b30',
-  oven: '#c9ced8', ovenGlass: '#22223b', coffee: '#e63946', lid: '#f2f2f2', mask: '#ffd23f', tube: '#f5f5f5', net: '#ffb703',
+  exit: '#e63946', exitDoor: '#dfe3ea', sign: '#7bd389', fire: '#ff7b00', fire2: '#ffd23f', oven: '#c9ced8', ovenGlass: '#22223b', coffee: '#e63946', lid: '#f2f2f2', mask: '#ffd23f', tube: '#f5f5f5', net: '#ffb703',
 };
 const DEG = 180 / Math.PI;
 
@@ -31,13 +33,17 @@ function box(parent: Entity, m: StandardMaterial, sx: number, sy: number, sz: nu
 export interface PlaneView {
   /** autopilot: its light; roll (deg): the yokes lean; masksT: seconds since the masks dropped (-1: still up). */
   update(autopilot: boolean, roll: number, masksT: number, time: number): void;
+  /** The escape slide (S7) blown up from the exit at (x, z), toward the aisle: k 0..1 how far, k < 0 hides it. */
+  setSlide(x: number, z: number, k: number, length: number, height: number, color: string): void;
+  /** The engine fire seen through the windows (S7): on, and the time for the flicker. */
+  setFire(on: boolean, time: number): void;
   /** The suppression blanket (S6) over (x, z): k 0 = high above, 1 = on the player; k < 0 hides it. */
   setBlanket(x: number, z: number, k: number): void;
 }
 
 export function buildPlaneView(app: Application, cabin: Cabin, c: CabinConfig, blanket: { color: string; dropHeight: number }): PlaneView {
   const root = new Entity('plane'); app.root.addChild(root);
-  const m = Object.fromEntries(Object.entries(C).map(([k, v]) => [k, mat(v, k === 'screen' || k === 'screen2' || k === 'on' || k === 'off' ? 0.9 : 0)])) as Record<keyof typeof C, StandardMaterial>;
+  const m = Object.fromEntries(Object.entries(C).map(([k, v]) => [k, mat(v, k === 'screen' || k === 'screen2' || k === 'on' || k === 'off' || k === 'sign' || k === 'fire' || k === 'fire2' ? 0.9 : 0)])) as Record<keyof typeof C, StandardMaterial>;
   // Cockpit: screens on the console top, a lamp for the autopilot, and the yokes.
   const consoleZ = cabin.zMin + c.consoleDepth, top = c.consoleHeight;
   for (const x of [-1.05, -0.45, 0.45, 1.05]) {
@@ -80,6 +86,26 @@ export function buildPlaneView(app: Application, cabin: Cabin, c: CabinConfig, b
     box(g, m.mask, MASK.size, MASK.size * 0.8, MASK.size, 0, -MASK.drop, 0, 'cone');
     masks.push(g);
   }
+  // Emergency exits: a pale door with a red frame and a green EXIT sign above.
+  for (const f of cabin.fixtures) {
+    if (f.kind !== 'exit') continue;
+    const side = Math.sign(f.x), x = side * (cabin.halfWidth - 0.02);
+    box(root, m.exit, 0.03, c.doorHeight + EXIT.frame, EXIT.w + EXIT.frame * 2, x, (c.doorHeight + EXIT.frame) / 2, f.z);
+    box(root, m.exitDoor, 0.04, c.doorHeight - EXIT.frame, EXIT.w, x - side * 0.01, c.doorHeight / 2, f.z);
+    box(root, m.grip, 0.06, 0.05, 0.25, x - side * 0.04, f.y, f.z);
+    box(root, m.sign, 0.04, EXIT.sign.h, EXIT.sign.w, x - side * 0.01, c.doorHeight + EXIT.frame + EXIT.sign.h, f.z);
+  }
+  // The escape slide: fat yellow tubes, scaled out from the door as it blows up.
+  const slide = new Entity('slide'); slide.enabled = false; root.addChild(slide);
+  let slideMat: StandardMaterial | null = null;
+  // Engine fire: flames outside both sides, seen through the windows.
+  const fires: Entity[] = [];
+  for (const s of [-1, 1]) {
+    const g = new Entity('fire'); g.setLocalPosition(s * FIRE.x, FIRE.y, FIRE.z); g.enabled = false; root.addChild(g);
+    box(g, m.fire, FIRE.size, FIRE.size * 1.6, FIRE.size, 0, FIRE.size * 0.6, 0, 'cone');
+    box(g, m.fire2, FIRE.size * 0.6, FIRE.size, FIRE.size * 0.6, 0, FIRE.size * 0.4, 0, 'cone');
+    fires.push(g);
+  }
   // The blanket thrown over the player when the round is lost: a big soft slab with a fold.
   const cloth = new Entity('blanket'); cloth.enabled = false; root.addChild(cloth);
   const clothMat = mat(blanket.color);
@@ -87,6 +113,28 @@ export function buildPlaneView(app: Application, cabin: Cabin, c: CabinConfig, b
   for (const s of [-1, 1]) box(cloth, clothMat, BLANKET.t, BLANKET.hang, BLANKET.d, s * BLANKET.w / 2, -BLANKET.hang / 2, 0);
   let shownOn = true, masksShown = false;
   return {
+    setSlide(x, z, k, length, height, color) {
+      slide.enabled = k >= 0;
+      if (k < 0) return;
+      if (!slideMat) {
+        slideMat = mat(color);
+        const seg = length / SLIDE.segments;
+        for (let i = 0; i < SLIDE.segments; i++) {
+          const y = height * (1 - (i + 0.5) / SLIDE.segments);
+          for (const s of [-1, 1]) box(slide, slideMat, seg, SLIDE.tube, SLIDE.tube, (i + 0.5) * seg, y, s * 0.45, 'cylinder').setLocalEulerAngles(0, 0, 90);
+          box(slide, slideMat, seg, 0.08, 0.9, (i + 0.5) * seg, y - SLIDE.tube / 2, 0);
+        }
+      }
+      const e = Math.min(1, k);
+      slide.setLocalPosition(x, 0, z); slide.setLocalEulerAngles(0, x > 0 ? 180 : 0, 0);
+      slide.setLocalScale(Math.max(0.05, e), 0.3 + 0.7 * e, 1);
+    },
+    setFire(on, time) {
+      for (const g of fires) {
+        if (g.enabled !== on) g.enabled = on;
+        if (on) { const f = 1 + 0.15 * Math.sin(time * FIRE.flickerHz * 2 * Math.PI); g.setLocalScale(f, 1 + 0.25 * Math.sin(time * FIRE.flickerHz * 3.7), f); }
+      }
+    },
     setBlanket(x, z, k) {
       cloth.enabled = k >= 0;
       if (k < 0) return;

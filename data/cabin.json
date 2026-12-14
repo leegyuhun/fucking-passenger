@@ -31,5 +31,6 @@
   "toiletLength": 1.5,
   "toiletDoorWidth": 0.62,
   "cargoLength": 4.6,
-  "cargoDoorWidth": 1.2
+  "cargoDoorWidth": 1.2,
+  "exitRow": 3
 }

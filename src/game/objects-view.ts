@@ -46,6 +46,8 @@ export interface ObjectsView {
   setShadows(on: boolean): void;
   /** Shows or hides object i's liquid (its type's contents part), e.g. once it is spilled. */
   setContents(i: number, visible: boolean): void;
+  /** Shows or hides parts first..last of object i (the animal inside a cage, S7). */
+  setParts(i: number, first: number, last: number, visible: boolean): void;
 }
 
 export function buildObjectsView(app: Application, placed: readonly PlacedObject[], poolSize: number, arcPoints: number): ObjectsView {
@@ -111,6 +113,9 @@ export function buildObjectsView(app: Application, placed: readonly PlacedObject
     setContents(i, visible) {
       const c = placed[i].type.liquid?.contentsPart;
       if (c !== null && c !== undefined) (objects[i].children[c] as Entity).enabled = visible;
+    },
+    setParts(i, first, last, visible) {
+      for (let p = first; p <= last; p++) (objects[i].children[p] as Entity).enabled = visible;
     },
     setShadows(on) {
       for (const o of objects) for (const c of o.children) { const r = (c as Entity).render; if (r) r.castShadows = on; }

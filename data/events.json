@@ -1,0 +1,15 @@
+{
+  "status": "PROVISIONAL",
+  "bannerSeconds": 2.4,
+  "events": {
+    "emergencyLanding": { "name": "비상 착륙", "bonus": 5000, "ends": true, "seconds": 3.5 },
+    "separation": { "name": "동체 분리", "bonus": 6000, "ends": true, "seconds": 4, "breaches": 3, "tilts": 1 },
+    "stampede": { "name": "동물 대탈출", "bonus": 3000, "ends": false, "seconds": 0, "animals": 5, "speed": 7 },
+    "slide": { "name": "슬라이드 대참사", "bonus": 3000, "ends": false, "seconds": 0 },
+    "engineFire": { "name": "엔진 화재 쇼", "bonus": 3500, "ends": false, "seconds": 6 },
+    "parachute": { "name": "낙하산 탈출", "bonus": 4000, "ends": true, "seconds": 2.5 }
+  },
+  "landingSites": ["들판", "바다", "고속도로"],
+  "slide": { "length": 2.2, "height": 1.25, "color": "#ffd23f", "knockSpeed": 6 },
+  "engineFire": { "turbulence": 0.9, "announcement": "기장입니다… 엔진에서 불꽃쇼가 열렸습니다. 회항합니다!", "glow": "#ff7b00" }
+}

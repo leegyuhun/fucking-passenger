@@ -21,11 +21,14 @@ import { validateFlight } from '../../src/data/flight';
 import { validateFixtures } from '../../src/data/fixtures';
 import { validateSuppression } from '../../src/data/suppression';
 import { validateRound } from '../../src/data/round';
+import { validateStart } from '../../src/data/start';
+import { validateMissions } from '../../src/data/missions';
+import { validateEvents } from '../../src/data/events';
 
 const VALIDATORS: Record<string, (v: unknown) => unknown> = {
   cabin: validateCabin, camera: validateCamera, character: validateCharacter, npcs: validateNpcs, controls: validateControls, input: validateInput, interaction: validateInteraction, movement: validateMovement,
   objects: validateObjects, physics: validatePhysics, quality: validateQuality, tags: validateTags, tutorial: validateTutorial,
-  rules: validateRules, liquids: validateLiquids, bins: validateBins, scoring: validateScoring, flight: validateFlight, fixtures: validateFixtures, suppression: validateSuppression, round: validateRound,
+  rules: validateRules, liquids: validateLiquids, bins: validateBins, scoring: validateScoring, flight: validateFlight, fixtures: validateFixtures, suppression: validateSuppression, round: validateRound, start: validateStart, missions: validateMissions, events: validateEvents,
 };
 const RAW = import.meta.glob('../../data/*.json', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;
 const TABLES = Object.fromEntries(Object.entries(RAW).map(([path, text]) => [path.slice(path.lastIndexOf('/') + 1, -5), text]));
@@ -151,5 +154,21 @@ describe('data tables', () => {
     expect(() => validateRound(d)).toThrow(/warnSeconds/);
     const e = read('npcs'); e.staff[0].type = 'ordinary';
     expect(() => validateNpcs(e)).toThrow(/does not stand/);
+  });
+  it('start, missions, events, cages and exits keep their rules (S7)', () => {
+    const a = read('start'); a.time[0].mix = { security: 1 };
+    expect(() => validateStart(a)).toThrow(/not a seated passenger type/);
+    const b = read('missions'); b.missions[1].id = b.missions[0].id;
+    expect(() => validateMissions(b)).toThrow(/duplicate/);
+    const c = read('missions'); c.missions[0].stat = 'nope';
+    expect(() => validateMissions(c)).toThrow(/stat/);
+    const d = read('events'); d.events.parachute.seconds = 0;
+    expect(() => validateEvents(d)).toThrow(/cinematic/);
+    const e = read('objects'); e.types.petCage.release.animal = 'bottle';
+    expect(() => validateObjects(e)).toThrow(/loose animal/);
+    const f = read('objects'); f.types.petCage.release = null;
+    expect(() => validateObjects(f)).toThrow(/cage tag/);
+    const g = read('cabin'); g.exitRow = g.rows;
+    expect(() => validateCabin(g)).toThrow(/exitRow/);
   });
 });

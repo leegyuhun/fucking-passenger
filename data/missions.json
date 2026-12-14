@@ -1,0 +1,27 @@
+{
+  "status": "PROVISIONAL",
+  "missions": [
+    { "id": "bottles", "text": "술병 5개 깨기", "stat": "brokenBottles", "target": 5, "bonus": 800 },
+    { "id": "pilots", "text": "기장·부기장 둘 다 기절", "stat": "pilotsOut", "target": 2, "bonus": 1500 },
+    { "id": "bins", "text": "짐칸 8개 열기", "stat": "binsOpened", "target": 8, "bonus": 900 },
+    { "id": "outside", "text": "창밖으로 물건 6개 내보내기", "stat": "suckedOut", "target": 6, "bonus": 1200 },
+    { "id": "pets", "text": "반려동물 전부 풀기", "stat": "cagesOpened", "target": 3, "bonus": 1000 },
+    { "id": "calm", "text": "제압 게이지 50% 안 넘기고 5천 점", "stat": "calmScore", "target": 5000, "bonus": 2000 },
+    { "id": "masks", "text": "산소마스크 떨어뜨리기", "stat": "masks", "target": 1, "bonus": 600 },
+    { "id": "slips", "text": "3명 미끄러뜨리기", "stat": "slips", "target": 3, "bonus": 900 },
+    { "id": "crew", "text": "승무원 기절시키기", "stat": "crewOut", "target": 1, "bonus": 800 },
+    { "id": "security", "text": "보안요원 기절시키기", "stat": "securityOut", "target": 1, "bonus": 1000 },
+    { "id": "throws", "text": "승객 5명 던지기", "stat": "passengersThrown", "target": 5, "bonus": 900 },
+    { "id": "combo", "text": "5콤보 달성", "stat": "bestCombo", "target": 5, "bonus": 800 },
+    { "id": "chain", "text": "연쇄 5단계", "stat": "deepest", "target": 5, "bonus": 1200 },
+    { "id": "cargo", "text": "화물칸 도달", "stat": "reachedCargo", "target": 1, "bonus": 400 },
+    { "id": "tilts", "text": "기체 3번 기울이기", "stat": "tilts", "target": 3, "bonus": 1200 },
+    { "id": "windows", "text": "창문 2장 깨기", "stat": "windowsBroken", "target": 2, "bonus": 900 },
+    { "id": "landing", "text": "비상 착륙 엔딩 보기", "stat": "emergencyLanding", "target": 1, "bonus": 2500 },
+    { "id": "parachute", "text": "낙하산 탈출 엔딩 보기", "stat": "parachute", "target": 1, "bonus": 2500 },
+    { "id": "slide", "text": "탈출 슬라이드 기내 전개", "stat": "slide", "target": 1, "bonus": 1500 },
+    { "id": "engine", "text": "엔진에 물건 넣기", "stat": "engineFire", "target": 1, "bonus": 1500 },
+    { "id": "smash", "text": "물건 15개 부수기", "stat": "broken", "target": 15, "bonus": 1200 },
+    { "id": "knockouts", "text": "승객 10명 기절", "stat": "knockouts", "target": 10, "bonus": 1200 }
+  ]
+}

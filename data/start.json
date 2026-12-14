@@ -1,0 +1,35 @@
+{
+  "status": "PROVISIONAL",
+  "cardSeconds": 3.5,
+  "weather": [
+    { "id": "clear", "name": "맑음", "weight": 3, "turbulenceGapScale": 1.6, "turbulenceStrength": 0.45, "sky": "#ffffff" },
+    {
+      "id": "bumpy",
+      "name": "난기류 구간",
+      "weight": 2,
+      "turbulenceGapScale": 0.45,
+      "turbulenceStrength": 0.6,
+      "sky": "#d9e4f2"
+    },
+    { "id": "storm", "name": "폭풍", "weight": 1, "turbulenceGapScale": 0.25, "turbulenceStrength": 0.85, "sky": "#8d99ae" }
+  ],
+  "time": [
+    {
+      "id": "day",
+      "name": "낮",
+      "weight": 2,
+      "ambient": 1,
+      "sky": "#ffffff",
+      "mix": { "ordinary": 0.55, "coward": 0.25, "sleeper": 0.2 }
+    },
+    {
+      "id": "night",
+      "name": "밤",
+      "weight": 1,
+      "ambient": 0.55,
+      "sky": "#2b3a67",
+      "mix": { "ordinary": 0.25, "coward": 0.15, "sleeper": 0.6 }
+    }
+  ],
+  "missions": 3
+}

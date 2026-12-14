@@ -49,6 +49,8 @@ export interface SceneHandles {
   fadeMaterials: (StandardMaterial | null)[];
   /** The sky in the windows: clouds go by (offset in texture widths) and tilt with the roll (degrees). */
   setSky(offset: number, rollDeg: number): void;
+  /** The time of day and weather (S7): light level (1 = day) and the sky's tint. */
+  setMood(ambient: number, sky: string): void;
   /** A window (cabin part id) breaks: dark, with the sky gone. */
   breakWindow(part: number): void;
 }
@@ -72,6 +74,8 @@ function skyTexture(app: Application): Texture {
   return t;
 }
 
+// The sun's light at day (S7 scales it by the time of day).
+const SUN_INTENSITY = 1.1;
 const hexRgb = (hex: string): [number, number, number] => { const n = parseInt(hex.slice(1), 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };
 
 /** The cabin, lights and camera. The player's character is built by src/game/character-view.ts; the 1st-person arms
@@ -118,7 +122,7 @@ export function buildScene(app: Application, cabin: Cabin, player: Look): SceneH
   }
   const skyOffset = new Vec2();
   const light = new Entity('sun');
-  light.addComponent('light', { type: 'directional', color: new Color(1, 0.97, 0.9), intensity: 1.1, castShadows: false, shadowDistance: 14, shadowResolution: 1024, normalOffsetBias: 0.05 });
+  light.addComponent('light', { type: 'directional', color: new Color(1, 0.97, 0.9), intensity: SUN_INTENSITY, castShadows: false, shadowDistance: 14, shadowResolution: 1024, normalOffsetBias: 0.05 });
   light.setEulerAngles(55, 25, 0); root.addChild(light);
   const fill = new Entity('cabin-light');
   fill.addComponent('light', { type: 'omni', color: new Color(1, 0.9, 0.74), intensity: 0.65, range: cabin.zMax - cabin.zMin });
@@ -139,6 +143,12 @@ export function buildScene(app: Application, cabin: Cabin, player: Look): SceneH
   camera.addChild(fpArms);
   return {
     root, camera, light, fpArms, fpSides, fadeMaterials,
+    setMood(ambient, tint) {
+      const [r, g, b] = hexRgb(tint);
+      app.scene.ambientLight = new Color(0.66 * ambient, 0.63 * ambient, 0.6 * ambient);
+      light.light!.intensity = SUN_INTENSITY * ambient;
+      sky.emissive = new Color(r, g, b); sky.diffuse = new Color(r, g, b); sky.update();
+    },
     setSky(offset, rollDeg) {
       skyOffset.set(offset % 1, 0);
       sky.emissiveMapOffset = skyOffset; sky.diffuseMapOffset = skyOffset;

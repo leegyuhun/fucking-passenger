@@ -20,6 +20,11 @@
     { "id": "window", "name": "창문" },
     { "id": "pilot", "name": "조종사" },
     { "id": "crew", "name": "승무원" },
-    { "id": "security", "name": "보안요원" }
+    { "id": "security", "name": "보안요원" },
+    { "id": "cage", "name": "케이지" },
+    { "id": "animal", "name": "동물" },
+    { "id": "parachute", "name": "낙하산" },
+    { "id": "exit", "name": "비상구" },
+    { "id": "unmanned", "name": "빈 조종석" }
   ]
 }

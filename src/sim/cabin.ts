@@ -3,6 +3,8 @@
 // (z = 0 is its front partition, z = length its rear), toilets, cargo hold. The player starts in economy, facing forward.
 import { box, type Box } from './geom';
 
+// How far an exit door's handle sits in from the wall (m).
+const EXIT_IN = 0.08;
 export interface CabinConfig {
   aisleWidth: number; seatsPerSide: number; seatWidth: number; rows: number; seatPitch: number;
   seatDepth: number; seatHeight: number; backHeight: number; backThickness: number;
@@ -14,6 +16,8 @@ export interface CabinConfig {
   cockpitLength: number; cockpitDoorWidth: number; consoleDepth: number; consoleHeight: number; pilotSeatX: number;
   toiletLength: number; toiletDoorWidth: number;
   cargoLength: number; cargoDoorWidth: number;
+  /** The emergency exits (S7): a door in each wall at the front of this economy row. */
+  exitRow: number;
 }
 
 export type Zone = 'cockpit' | 'galley' | 'economy' | 'toilets' | 'cargo';
@@ -22,8 +26,8 @@ export const ZONES: readonly Zone[] = ['cockpit', 'galley', 'economy', 'toilets'
 /** Things in the plane that are not loose objects but can be acted on (situation verbs, by their tags from
  *  data/fixtures.json): the yokes and the autopilot in the cockpit, the cabin windows. part: the cabin part that
  *  shows it (windows), else -1. */
-export type FixtureKind = 'yoke' | 'autopilot' | 'window';
-export const FIXTURE_KINDS: readonly FixtureKind[] = ['yoke', 'autopilot', 'window'];
+export type FixtureKind = 'yoke' | 'autopilot' | 'window' | 'exit';
+export const FIXTURE_KINDS: readonly FixtureKind[] = ['yoke', 'autopilot', 'window', 'exit'];
 export interface Fixture { id: number; kind: FixtureKind; x: number; y: number; z: number; part: number }
 
 export type PartKind = 'floor' | 'ceiling' | 'wall' | 'bulkhead' | 'seat' | 'seatBack' | 'bin' | 'window'
@@ -166,6 +170,8 @@ export function buildCabin(c: CabinConfig): Cabin {
     const mx0 = Math.min(xo, xo - side * 0.02), mx1 = Math.max(xo, xo - side * 0.02), mz = tz0 + PARTITION_M / 2 + 0.05 + SINK.w / 2;
     add('mirror', box(mx0, MIRROR.y, mz - MIRROR.w / 2, mx1, MIRROR.y + MIRROR.h, mz + MIRROR.w / 2));
   }
+  // Emergency exits (S7): a door in each wall at the front of the exit row, its handle at hand height.
+  for (const side of [-1, 1]) fix('exit', side * (halfWidth - EXIT_IN), c.doorHeight / 2, rowZ[c.exitRow]);
   for (const p of parts) if (p.kind === 'window' && p.box.z0 > 0) fix('window', (p.box.x0 + p.box.x1) / 2, (p.box.y0 + p.box.y1) / 2, (p.box.z0 + p.box.z1) / 2, p.id);
   return {
     zMin, zMax, zones, fixtures, pilotSeats,

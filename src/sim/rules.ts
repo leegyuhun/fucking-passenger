@@ -7,11 +7,13 @@ import type { NoiseKind } from './npc';
 /** What the game knows how to do. puddle: a liquid puddle on the floor; empty: the container is empty now; open: the
  *  thing opens; dropContents: what is inside tips out; knockOut: a person is knocked out (S3). bank: the plane banks
  *  hard; autopilotOff: the autopilot lets go; breach: the hull opens (suction); pull: the suction drags the thing (S5). */
-export const EFFECTS = ['puddle', 'empty', 'open', 'dropContents', 'knockOut', 'bank', 'autopilotOff', 'breach', 'pull'] as const;
+export const EFFECTS = ['puddle', 'empty', 'open', 'dropContents', 'knockOut', 'bank', 'autopilotOff', 'breach', 'pull',
+  // S7 big events: let the animal out, blow the escape slide, land the plane, jump with a parachute, set an engine on fire.
+  'release', 'deploySlide', 'emergencyLanding', 'escape', 'engineFire'] as const;
 export type Effect = typeof EFFECTS[number];
 /** Triggers that are not player verbs: something broke; someone slipped (S3); someone was knocked out; the plane
  *  lurched (a hard tilt or turbulence); the suction of a breach reaches it (S5). */
-export const EVENTS = ['break', 'slip', 'knockedOut', 'lurch', 'suction'] as const;
+export const EVENTS = ['break', 'slip', 'knockedOut', 'lurch', 'suction', 'suckedOut'] as const;
 export type RuleEvent = typeof EVENTS[number];
 
 export interface Verb {

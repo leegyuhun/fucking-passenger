@@ -4,5 +4,11 @@
   "warnSeconds": 30,
   "blanket": { "seconds": 1.1, "dropHeight": 1.6, "color": "#4d7cfe" },
   "highlights": { "count": 3, "captureDelaySeconds": 1.0, "minPoints": 200, "playSpeed": 0.75 },
-  "endings": { "suppressed": "제압당했다!", "timeUp": "착륙했다 — 운항 종료" }
+  "endings": {
+    "suppressed": "제압당했다!",
+    "timeUp": "착륙했다 — 운항 종료",
+    "emergencyLanding": "비상 착륙! — {site}",
+    "parachute": "낙하산 탈출!",
+    "separation": "동체 분리 — 꼬리가 떨어져 나갔다!"
+  }
 }

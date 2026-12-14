@@ -13,9 +13,10 @@ const NUMS: readonly [keyof CabinConfig, number, number][] = [
 ];
 
 export function validateCabin(v: unknown): CabinConfig {
-  const L = 'cabin', o = obj(v, L, ['status', 'seatsPerSide', 'rows', ...NUMS.map(([k]) => k)]);
+  const L = 'cabin', o = obj(v, L, ['status', 'seatsPerSide', 'rows', 'exitRow', ...NUMS.map(([k]) => k)]);
   status(o, L);
   const c = { seatsPerSide: int(o, 'seatsPerSide', L, 1, 5), rows: int(o, 'rows', L, 1, 60) } as CabinConfig;
+  c.exitRow = int(o, 'exitRow', L, 0, c.rows - 1);
   for (const [k, lo, hi] of NUMS) (c as unknown as Record<string, number>)[k] = num(o, k, L, lo, hi);
   if (c.seatDepth + c.backThickness >= c.seatPitch) throw new DataError(`${L}.seatPitch: rows would overlap`);
   if (c.binHeight >= c.cabinHeight - 1.7) throw new DataError(`${L}.binHeight: bins would hang into head height`);
