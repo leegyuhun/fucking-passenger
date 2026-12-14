@@ -1,9 +1,10 @@
 // Quality levels (PRD 12, NFR-01): three steps that change only how the game looks (pixel ratio, shadows, how long
-// and how many debris pieces stay), never what happens in it. Numbers per level come from data/quality.json.
+// and how many debris pieces stay, how many ragdolls simulate at once), never what happens in it. Numbers per level come from data/quality.json.
 export type QualityLevel = 'low' | 'mid' | 'high';
 export const QUALITY_LEVELS: readonly QualityLevel[] = ['low', 'mid', 'high'];
 export const QUALITY_LABEL: Readonly<Record<QualityLevel, string>> = Object.freeze({ low: '낮음', mid: '보통', high: '높음' });
-export interface QualitySettings { pixelRatio: number; shadows: boolean; debrisSeconds: number; debrisMax: number }
+/** ragdollMax: how many knocked-out passengers simulate at once (the rest freeze where they lie). */
+export interface QualitySettings { pixelRatio: number; shadows: boolean; debrisSeconds: number; debrisMax: number; ragdollMax: number }
 export interface QualityConfig { default: QualityLevel; levels: Record<QualityLevel, QualitySettings> }
 /** Settings menu: low → mid → high → low. */
 export const nextQuality = (q: QualityLevel): QualityLevel => QUALITY_LEVELS[(QUALITY_LEVELS.indexOf(q) + 1) % QUALITY_LEVELS.length];

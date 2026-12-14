@@ -8,7 +8,11 @@ import type { Cabin } from '../sim/cabin';
 import { burstVelocity, pieceScale, pieceSlot, type PhysicsConfig } from '../sim/debris';
 import { mulQuat, quatFromEulerDeg, quatFromYaw, rotateVec, type Quat, type Vec3 } from '../sim/geom';
 import { breaks, impactDeltaV } from '../sim/interact';
+import { impactKnock, impactKnocksOut, type KnockoutConfig } from '../sim/npc';
 import type { ObjectType, Part, PlacedObject } from '../sim/objects';
+import { EV_BREAK, EV_KNOCKOUT, NO_GROUPS, OBJECT_GROUPS, OBJECT_HELD, OBJECT_NO_PLAYER, OWNER_OBJECT, OWNER_PART, OWNER_UPRIGHT, owner, ownerIndex, ownerKind, PIECE_GROUPS, PLAYER_GROUPS, STATIC_GROUPS } from './groups';
+import { Passengers, type PassengerSetup } from './passengers';
+import { PART_COUNT } from '../sim/character';
 
 let ready: Promise<void> | null = null;
 /** Loads the physics engine (WebAssembly). Call once before creating a world. */
@@ -17,19 +21,19 @@ export function initPhysics(): Promise<void> {
   return ready;
 }
 
-// Collision groups: membership in the high 16 bits, the groups it collides with in the low 16 bits.
-const STATIC = 1, OBJECT = 2, PLAYER = 4, PIECE = 8;
-const groups = (member: number, filter: number) => (member << 16) | filter;
-const OBJECT_GROUPS = groups(OBJECT, STATIC | OBJECT | PLAYER | PIECE);
-const OBJECT_NO_PLAYER = groups(OBJECT, STATIC | OBJECT | PIECE);
-// A held object touches nothing: it is carried kinematically and may jump to the hold point (grab, view switch, fast
-// turn), which would otherwise hit its neighbours at a huge speed and break them.
-const OBJECT_HELD = groups(OBJECT, 0);
 
 /** Object states. */
 export const RESTING = 0, HELD = 1, BROKEN = 2;
 
 export interface PlayerShape { radius: number; height: number }
+
+/** Events the game turns into noise (src/sim/npc.ts NoiseField): a break, a knock-out by an impact, a hard landing of
+ *  a ragdoll. Kept in a small ring; when it is full the oldest is overwritten (noise is approximate). */
+export { EV_BREAK, EV_KNOCKOUT, EV_LAND } from './groups';
+const EVENT_RING = 32;
+
+/** Passengers in the world: their bodies plus the knock-out rules. */
+export interface PeopleSetup extends PassengerSetup { knockout: KnockoutConfig }
 
 function colliderFor(shape: Part['shape'], size: Vec3): RAPIER.ColliderDesc {
   switch (shape) {
@@ -67,6 +71,8 @@ export class PhysicsWorld {
   private readonly prevVel: Float32Array;
   private readonly grace: Float32Array;
   private readonly ignorePlayer: Float32Array;
+  /** Seconds left in which each object counts as launched (thrown, punched, or hit by something launched). */
+  readonly launched: Float32Array;
   private readonly player: RAPIER.RigidBody;
   private readonly playerHalf: number;
   private readonly pieceBodies: RAPIER.RigidBody[] = [];
@@ -83,8 +89,17 @@ export class PhysicsWorld {
   private readonly w = { x: 0, y: 0, z: 0 };
   private readonly q: Quat = { x: 0, y: 0, z: 0, w: 1 };
   private readonly q2: Quat = { x: 0, y: 0, z: 0, w: 1 };
+  private readonly queue = new RAPIER.EventQueue(true);
+  private readonly owners = new Map<number, number>();
+  private readonly knock: KnockoutConfig | null;
+  /** Passenger bodies (null in a world without passengers). */
+  readonly people: Passengers | null;
+  /** Event ring for noise: read eventCount entries (oldest first) then call clearEvents. */
+  readonly eventKind = new Uint8Array(EVENT_RING); readonly eventX = new Float32Array(EVENT_RING); readonly eventZ = new Float32Array(EVENT_RING);
+  eventCount = 0;
+  private eventHead = 0;
 
-  constructor(cabin: Cabin, objects: readonly PlacedObject[], player: PlayerShape, private readonly cfg: PhysicsConfig, debris: { seconds: number; max: number }) {
+  constructor(cabin: Cabin, objects: readonly PlacedObject[], player: PlayerShape, private readonly cfg: PhysicsConfig, debris: { seconds: number; max: number }, people: PeopleSetup | null = null) {
     this.world = new RAPIER.World({ x: 0, y: -cfg.gravity, z: 0 });
     this.step = 1 / cfg.stepHz;
     this.world.timestep = this.step;
@@ -93,27 +108,29 @@ export class PhysicsWorld {
       const b = p.box;
       this.world.createCollider(RAPIER.ColliderDesc.cuboid((b.x1 - b.x0) / 2, (b.y1 - b.y0) / 2, (b.z1 - b.z0) / 2)
         .setTranslation((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2)
-        .setFriction(cfg.friction).setCollisionGroups(groups(STATIC, OBJECT | PIECE)));
+        .setFriction(cfg.friction).setCollisionGroups(STATIC_GROUPS));
     }
     this.count = objects.length;
     this.types = objects.map((o) => o.type);
     this.pos = new Float32Array(this.count * 3); this.rot = new Float32Array(this.count * 4); this.state = new Uint8Array(this.count);
     this.prevVel = new Float32Array(this.count * 3); this.grace = new Float32Array(this.count).fill(cfg.breakGraceSeconds);
-    this.ignorePlayer = new Float32Array(this.count);
+    this.ignorePlayer = new Float32Array(this.count); this.launched = new Float32Array(this.count);
     for (const o of objects) {
       quatFromYaw(o.yaw, this.q);
       const desc = o.type.loose ? RAPIER.RigidBodyDesc.dynamic() : RAPIER.RigidBodyDesc.fixed();
       const body = this.world.createRigidBody(desc.setTranslation(o.x, o.y, o.z).setRotation(this.q)
         .setLinearDamping(cfg.linearDamping).setAngularDamping(cfg.angularDamping).setCcdEnabled(true));
       const col = this.world.createCollider(colliderFor(o.type.collider.shape, o.type.collider.size).setMass(o.type.mass)
-        .setFriction(cfg.friction).setRestitution(cfg.restitution).setCollisionGroups(OBJECT_GROUPS), body);
+        .setFriction(cfg.friction).setRestitution(cfg.restitution).setCollisionGroups(OBJECT_GROUPS)
+        .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS), body);
       this.bodies.push(body); this.colliders.push(col);
+      this.owners.set(col.handle, owner(OWNER_OBJECT, o.id));
       this.pos.set([o.x, o.y, o.z], o.id * 3); this.rot.set([this.q.x, this.q.y, this.q.z, this.q.w], o.id * 4);
     }
     this.playerHalf = player.height / 2;
     this.player = this.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(0, this.playerHalf, 0));
     this.world.createCollider(RAPIER.ColliderDesc.capsule(Math.max(0.01, this.playerHalf - player.radius), player.radius)
-      .setCollisionGroups(groups(PLAYER, OBJECT | PIECE)), this.player);
+      .setCollisionGroups(PLAYER_GROUPS), this.player);
 
     const n = cfg.piecePool;
     this.piecePos = new Float32Array(n * 3); this.pieceRot = new Float32Array(n * 4); this.pieceScale = new Float32Array(n);
@@ -123,11 +140,26 @@ export class PhysicsWorld {
       const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setEnabled(false)
         .setLinearDamping(cfg.linearDamping).setAngularDamping(cfg.angularDamping));
       this.pieceColliders.push(this.world.createCollider(RAPIER.ColliderDesc.cuboid(0.05, 0.05, 0.05).setFriction(cfg.friction)
-        .setRestitution(cfg.restitution).setCollisionGroups(groups(PIECE, STATIC | OBJECT | PLAYER | PIECE)), body));
+        .setRestitution(cfg.restitution).setCollisionGroups(NO_GROUPS), body));
       this.pieceBodies.push(body);
     }
     this.debrisSeconds = debris.seconds; this.debrisMax = debris.max;
+    this.knock = people?.knockout ?? null;
+    this.people = people ? new Passengers(this.world, people, (h, c) => this.owners.set(h, c), (kind, x, z) => this.emit(kind, x, z), cfg.gravity) : null;
   }
+
+  /** Records a noise event. */
+  emit(kind: number, x: number, z: number): void {
+    const i = (this.eventHead + this.eventCount) % EVENT_RING;
+    this.eventKind[i] = kind; this.eventX[i] = x; this.eventZ[i] = z;
+    if (this.eventCount < EVENT_RING) this.eventCount++; else this.eventHead = (this.eventHead + 1) % EVENT_RING;
+  }
+  /** Index into the event arrays of the n-th unread event (0 = oldest). */
+  eventAt(n: number): number { return (this.eventHead + n) % EVENT_RING; }
+  clearEvents(): void { this.eventHead = (this.eventHead + this.eventCount) % EVENT_RING; this.eventCount = 0; }
+
+  /** True while an object or a passenger is in the hand. */
+  holding(): boolean { return this.held >= 0 || (this.people !== null && this.people.held >= 0); }
 
   /** Quality level change: how long pieces stay and how many show at once. */
   setDebris(seconds: number, max: number): void { this.debrisSeconds = seconds; this.debrisMax = Math.min(max, this.cfg.piecePool); }
@@ -153,7 +185,7 @@ export class PhysicsWorld {
   setHold(x: number, y: number, z: number, yaw: number): void { this.hold.x = x; this.hold.y = y; this.hold.z = z; this.hold.yaw = yaw; }
 
   /** Throws the held object with velocity v and a forward tumble. Returns its index, or -1 when nothing is held. */
-  throwHeld(v: Vec3, spin: number, ignorePlayerSeconds: number): number {
+  throwHeld(v: Vec3, spin: number, ignorePlayerSeconds: number, launch = 0): number {
     const i = this.held;
     if (i < 0) return -1;
     const b = this.bodies[i];
@@ -165,7 +197,7 @@ export class PhysicsWorld {
     b.setAngvel({ x: -v.z / h * spin, y: 0, z: v.x / h * spin }, true);
     this.prevVel[i * 3] = v.x; this.prevVel[i * 3 + 1] = v.y; this.prevVel[i * 3 + 2] = v.z;
     this.grace[i] = this.cfg.breakGraceSeconds;
-    this.ignorePlayer[i] = ignorePlayerSeconds;
+    this.ignorePlayer[i] = ignorePlayerSeconds; this.launched[i] = launch;
     this.colliders[i].setCollisionGroups(OBJECT_NO_PLAYER);
     this.state[i] = RESTING; this.held = -1; this.thrown++;
     return i;
@@ -173,8 +205,9 @@ export class PhysicsWorld {
 
   /** Punch: breaks object i when `deltaV` (the change of velocity the punch gives it) reaches its break speed,
    *  otherwise pushes it with `impulse` scaled by `scale`. Returns true when it broke. */
-  hit(i: number, impulse: Vec3, deltaV: number, scale: number): boolean {
+  hit(i: number, impulse: Vec3, deltaV: number, scale: number, launch = 0): boolean {
     if (this.state[i] !== RESTING) return false;
+    this.launched[i] = Math.max(this.launched[i], launch);
     const t = this.types[i], b = this.bodies[i];
     if (t.break && breaks(deltaV, t.break.speed)) {
       const lv = b.linvel(), m = b.mass() || t.mass;
@@ -197,16 +230,68 @@ export class PhysicsWorld {
         b.setNextKinematicTranslation(this.hold);
         b.setNextKinematicRotation(quatFromYaw(this.hold.yaw, this.q));
       }
-      this.world.step();
+      this.people?.beforeStep();
+      this.world.step(this.queue, this.people?.hooks);
+      this.queue.drainCollisionEvents(this.onContact);
       this.afterStep();
+      this.people?.afterStep(this.step);
     }
     this.readBack();
+    this.people?.readBack();
+  }
+
+  /** A contact started: an upright passenger hit by an object or a flying ragdoll that is fast (relative to them) and
+   *  heavy enough is knocked out. */
+  private readonly onContact = (h1: number, h2: number, started: boolean): void => {
+    if (!started || !this.people || !this.knock) return;
+    const a = this.owners.get(h1), b = this.owners.get(h2);
+    if (a === undefined || b === undefined) return;
+    if (ownerKind(a) === OWNER_UPRIGHT) this.uprightHit(ownerIndex(a), b);
+    else if (ownerKind(b) === OWNER_UPRIGHT) this.uprightHit(ownerIndex(b), a);
+    else { this.spread(a, b); this.spread(b, a); }
+  };
+
+  /** Seconds `code` (an object or a ragdoll part) still counts as launched. */
+  private launchLeft(code: number): number {
+    const kind = ownerKind(code), idx = ownerIndex(code);
+    if (kind === OWNER_OBJECT) return this.launched[idx];
+    if (kind === OWNER_PART) return this.people!.launched[Math.floor(idx / PART_COUNT)];
+    return 0;
+  }
+  /** A launched thing that hits a loose object launches it too (a chain of hits can reach a passenger). */
+  private spread(from: number, to: number): void {
+    if (ownerKind(to) !== OWNER_OBJECT) return;
+    const left = this.launchLeft(from), i = ownerIndex(to);
+    if (left > this.launched[i] && this.state[i] === RESTING) this.launched[i] = left;
+  }
+
+  private uprightHit(j: number, other: number): void {
+    const people = this.people!, k = this.knock!, kind = ownerKind(other), idx = ownerIndex(other);
+    if (people.out[j] || this.launchLeft(other) <= 0) return;
+    let vx: number, vy: number, vz: number, mass: number;
+    if (kind === OWNER_OBJECT) {
+      if (this.state[idx] !== RESTING || !this.types[idx].loose) return;
+      vx = this.prevVel[idx * 3]; vy = this.prevVel[idx * 3 + 1]; vz = this.prevVel[idx * 3 + 2]; mass = this.types[idx].mass;
+    } else if (kind === OWNER_PART) {
+      if (Math.floor(idx / PART_COUNT) === j) return;
+      vx = people.prevVel[idx * 3]; vy = people.prevVel[idx * 3 + 1]; vz = people.prevVel[idx * 3 + 2]; mass = people.mass();
+    } else return;
+    // The thing must be flying (a runner bumping into a suitcase on the floor is not hit by it) and fast relative to
+    // the passenger (a runner shoving a suitcase ahead is not hit by it either).
+    if (!impactKnocksOut(Math.hypot(vx, vy, vz), mass, k)) return;
+    people.uprightVelocity(j, this.w);
+    vx -= this.w.x; vy -= this.w.y; vz -= this.w.z;
+    if (!impactKnocksOut(Math.hypot(vx, vy, vz), mass, k)) return;
+    people.knockOut(j, impactKnock(vx, vy, vz, k, this.v), k.launchSeconds);
+    people.torso(j, this.w);
+    this.emit(EV_KNOCKOUT, this.w.x, this.w.z);
   }
 
   private afterStep(): void {
     const h = this.step, g = this.cfg.gravity;
     for (let i = 0; i < this.count; i++) {
       if (this.state[i] !== RESTING || !this.types[i].loose) continue;
+      if (this.launched[i] > 0) this.launched[i] -= h;
       if (this.ignorePlayer[i] > 0) { this.ignorePlayer[i] -= h; if (this.ignorePlayer[i] <= 0) this.colliders[i].setCollisionGroups(OBJECT_GROUPS); }
       const b = this.bodies[i];
       if (b.isSleeping()) continue;
@@ -232,6 +317,8 @@ export class PhysicsWorld {
   private freePiece(s: number): void {
     this.pieceActive[s] = 0; this.pieceScale[s] = 0;
     this.pieceBodies[s].setEnabled(false);
+    // Disabled bodies' colliders can still be met (Rapier 0.19): they also leave every group.
+    this.pieceColliders[s].setCollisionGroups(NO_GROUPS);
   }
 
   /** Swaps object i for its pieces, flying out from where it was with `vel` (its velocity before the impact). */
@@ -243,7 +330,9 @@ export class PhysicsWorld {
     const p = b.translation(), r = b.rotation();
     const oq: Quat = { x: r.x, y: r.y, z: r.z, w: r.w };
     b.setEnabled(false);
+    this.colliders[i].setCollisionGroups(NO_GROUPS);
     this.state[i] = BROKEN; this.broken++;
+    this.emit(EV_BREAK, p.x, p.z);
     const pieceMass = t.mass / brk.pieces.length;
     for (const part of brk.pieces) {
       const s = pieceSlot(this.pieceActive, this.pieceAge, this.debrisMax);
@@ -251,6 +340,7 @@ export class PhysicsWorld {
       const body = this.pieceBodies[s], col = this.pieceColliders[s];
       col.setShape(shapeFor(part.shape, part.size));
       col.setMass(pieceMass);
+      col.setCollisionGroups(PIECE_GROUPS);
       mulQuat(oq, quatFromEulerDeg(part.rotDeg.x, part.rotDeg.y, part.rotDeg.z, this.q2), this.q);
       body.setEnabled(true);
       body.setTranslation({ x: p.x + off.x, y: p.y + off.y, z: p.z + off.z }, true);

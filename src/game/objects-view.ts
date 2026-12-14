@@ -35,8 +35,9 @@ const MARKER_SIZE = 0.14, MARKER_NEAR = 0.5, MARKER_FAR = 1.6, MARKER_MIN_SCALE 
 const MARKER_COLOR = '#ffd60a', MARKER_HEIGHT = 0.28, MARKER_BOB = 0.05, MARKER_BOB_HZ = 2.2, ARC_DOT = 0.045, ARC_COLOR = '#ffffff';
 
 export interface ObjectsView {
-  /** target: object index to mark (-1 none); arc: xyz points and how many to show; cam: camera position. */
-  update(w: PhysicsWorld, target: number, arc: Float32Array, arcCount: number, time: number, cam: { x: number; y: number; z: number }): void;
+  /** marker: whether to show the grab marker and the top of the thing it floats over; arc: xyz points and how many to
+   *  show; cam: camera position. */
+  update(w: PhysicsWorld, marker: boolean, mx: number, my: number, mz: number, arc: Float32Array, arcCount: number, time: number, cam: { x: number; y: number; z: number }): void;
   setShadows(on: boolean): void;
 }
 
@@ -48,7 +49,6 @@ export function buildObjectsView(app: Application, placed: readonly PlacedObject
     root.addChild(e);
     return e;
   });
-  const tops = placed.map((o) => (o.type.collider.shape === 'sphere' ? o.type.collider.size.x : o.type.collider.size.y) / 2);
   const pieces: Entity[] = [], shown = new Uint32Array(poolSize);
   for (let i = 0; i < poolSize; i++) {
     const e = new Entity(`piece-${i}`);
@@ -66,7 +66,7 @@ export function buildObjectsView(app: Application, placed: readonly PlacedObject
   }
   let brokenShown = 0;
   return {
-    update(w, target, arc, arcCount, time, cam) {
+    update(w, showMarker, tx, ty, tz, arc, arcCount, time, cam) {
       if (w.broken !== brokenShown) {
         brokenShown = w.broken;
         for (let i = 0; i < objects.length; i++) if (w.state[i] === BROKEN) objects[i].enabled = false;
@@ -90,9 +90,9 @@ export function buildObjectsView(app: Application, placed: readonly PlacedObject
         e.setLocalRotation(w.pieceRot[j], w.pieceRot[j + 1], w.pieceRot[j + 2], w.pieceRot[j + 3]);
         e.setLocalScale(part.size.x * sc, part.size.y * sc, part.size.z * sc);
       }
-      if (target >= 0 && w.state[target] !== BROKEN) {
-        const k = target * 3, bob = Math.sin(time * Math.PI * 2 * MARKER_BOB_HZ) * MARKER_BOB;
-        const mx = w.pos[k], my = w.pos[k + 1] + tops[target] + MARKER_HEIGHT + bob, mz = w.pos[k + 2];
+      if (showMarker) {
+        const bob = Math.sin(time * Math.PI * 2 * MARKER_BOB_HZ) * MARKER_BOB;
+        const mx = tx, my = ty + MARKER_HEIGHT + bob, mz = tz;
         const near = Math.min(1, Math.max(0, (Math.hypot(mx - cam.x, my - cam.y, mz - cam.z) - MARKER_NEAR) / (MARKER_FAR - MARKER_NEAR)));
         const ms = MARKER_SIZE * (MARKER_MIN_SCALE + (1 - MARKER_MIN_SCALE) * near);
         marker.enabled = true;

@@ -120,3 +120,14 @@ export function avatarOpacity(distance: number, cfg: CameraConfig): number {
   const { avatarFadeStart: a, avatarFadeEnd: e } = cfg.thirdPerson;
   return clamp((distance - e) / Math.max(1e-3, a - e), 0, 1);
 }
+
+/** True when a sphere (x, y, z, r) sits between the camera and a point it looks at (the player's pivot or focus):
+ *  a passenger's head or body in the way, which then turns see-through like a seat. */
+export function sphereBlocks(cam: Vec3, tx: number, ty: number, tz: number, x: number, y: number, z: number, r: number): boolean {
+  const dx = tx - cam.x, dy = ty - cam.y, dz = tz - cam.z, len2 = dx * dx + dy * dy + dz * dz;
+  if (len2 < 1e-9) return false;
+  const t = ((x - cam.x) * dx + (y - cam.y) * dy + (z - cam.z) * dz) / len2;
+  if (t <= 0 || t >= 1) return false;
+  const px = cam.x + dx * t - x, py = cam.y + dy * t - y, pz = cam.z + dz * t - z;
+  return px * px + py * py + pz * pz < r * r;
+}

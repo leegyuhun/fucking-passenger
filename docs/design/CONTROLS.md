@@ -67,6 +67,7 @@ Portrait (one hand)                    Landscape (two hands)
 
 ## Grab, throw, hit (S1)
 
+
 - **Target:** the nearest loose thing within `grab.reach` of the chest (`chestHeight`) inside a horizontal cone
   (`grab.coneDeg`) around where the player faces (1st person: the view; 3rd person: the character's heading); things
   straight ahead win over things at the edge. A bobbing yellow arrow marks it (smaller when the camera is close).
@@ -83,6 +84,26 @@ Portrait (one hand)                    Landscape (two hands)
   gravity) breaks it: a punch, a throw into a wall or another object, a fall from high enough (a fall off a seat does
   not). It is swapped for its pre-split pieces, which fly out and shrink away after the quality level's debris time.
 - **Walking into things** shoves them aside (a kinematic capsule follows the player); the player is not blocked by them.
+
+## Passengers (S2)
+
+- **Targets too.** Passengers are grab and hit targets like objects: the marker floats over the head of the best one.
+  A seated passenger is aimed at by the head (it shows over the seat back), one lying down by the torso; a passenger
+  flying through the air is not a target.
+- **잡기:** picks the passenger up by the torso (they are knocked out, arms and legs dangle). 3rd person: in front of
+  the chest (`holdPassenger`); 1st person: lower, farther out and to the right (`firstSide`) so they do not fill the
+  view. **던지기** throws them like an object (speed class from the passenger type's `weight`), tumbling slower.
+- **때리기:** knocks the passenger out and sends them flying (`knockout.hitSpeed` forward, `hitUp` up); a punch on
+  someone already down pushes them again.
+- **Knock-out:** ragdoll, X eyes and three stars circling the head. Once the body has lain still (`rest`) for the
+  type's `knockoutSeconds`, they get up where they lie (`getUpSeconds` blend), panic, and later walk back to their seat.
+- **Impacts:** a thrown thing that hits an upright passenger knocks them out when it is at least `knockout.minSpeed`
+  fast and speed × mass reaches `knockout.momentum` (a bottle or a thrown passenger does, a pillow does not).
+- **Noise (소란도):** hits, breaks, knock-outs, throws and hard landings make noise that fades with distance and time.
+  Each passenger type has its own thresholds: surprised (hands up, round eyes), then panic (arms waving, running up
+  the aisle away from the noise). Sleepers barely react; cowards panic at a little.
+- Standing passengers block the player; seated ones sit inside the seat block. In 3rd person a passenger between the
+  camera and the player (or the marked / held thing) turns see-through.
 
 ## Never stuck
 

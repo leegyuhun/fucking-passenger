@@ -9,8 +9,8 @@ export function validateQuality(v: unknown, piecePool = physicsConfig.piecePool)
   status(o, L);
   const lv = obj(o.levels, `${L}.levels`, QUALITY_LEVELS);
   const level = (k: string): QualitySettings => {
-    const l = `${L}.levels.${k}`, x = obj(lv[k], l, ['pixelRatio', 'shadows', 'debrisSeconds', 'debrisMax']);
-    return { pixelRatio: num(x, 'pixelRatio', l, 0.5, 3), shadows: bool(x, 'shadows', l), debrisSeconds: num(x, 'debrisSeconds', l, 0.5, 60), debrisMax: int(x, 'debrisMax', l, 1, piecePool) };
+    const l = `${L}.levels.${k}`, x = obj(lv[k], l, ['pixelRatio', 'shadows', 'debrisSeconds', 'debrisMax', 'ragdollMax']);
+    return { pixelRatio: num(x, 'pixelRatio', l, 0.5, 3), shadows: bool(x, 'shadows', l), debrisSeconds: num(x, 'debrisSeconds', l, 0.5, 60), debrisMax: int(x, 'debrisMax', l, 1, piecePool), ragdollMax: int(x, 'ragdollMax', l, 1, 64) };
   };
   return { default: oneOf(o, 'default', L, QUALITY_LEVELS), levels: { low: level('low'), mid: level('mid'), high: level('high') } };
 }

@@ -1,13 +1,13 @@
 // Browser smoke check of the built game (npm run test:browser builds first). Headless Chromium with SwiftShader and
 // emulated touch: it is a functional check, not device or performance evidence. Screenshots go to
-// docs/sprints/sprint-001/evidence/ (git-ignored).
+// docs/sprints/sprint-002/evidence/ (git-ignored).
 import { chromium } from '@playwright/test';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { preview } from 'vite';
 
-const evidence = resolve(process.env.FP_EVIDENCE || 'docs/sprints/sprint-001/evidence');
+const evidence = resolve(process.env.FP_EVIDENCE || 'docs/sprints/sprint-002/evidence');
 await mkdir(evidence, { recursive: true });
 const server = await preview({ preview: { port: 0, host: '127.0.0.1' }, logLevel: 'silent' });
 const url = server.resolvedUrls.local[0];
@@ -51,7 +51,8 @@ try {
     check(!s.pulled && s.avatarOpacity === 1, 'spawn: the 3rd-person camera has room behind the player', `distance ${s.cameraDistance.toFixed(2)} m`);
     await page.screenshot({ path: `${evidence}/portrait-3p-start.png` });
     const z0 = s.z;
-    await touchDrag(page, [90, 720], [90, 640], 1600);
+    // Hold the stick until 3 m are walked (headless frames are slow and long frames are clamped).
+    await touchDrag(page, [90, 720], [90, 640], 2600);
     s = await snap();
     check(z0 - s.z > 2 && Math.abs(s.x) < 0.5, 'stick drag up walks up the aisle', `moved ${(z0 - s.z).toFixed(2)} m, x ${s.x.toFixed(2)}`);
     await page.waitForFunction(() => window.__fp.snapshot().tutorial === 'throw', null, { timeout: 15000 }).catch(() => {});
@@ -145,6 +146,41 @@ try {
     s = await snap();
     check(inside(s.layout) && s.orientation === 'landscape', 'rotating while holding keeps the game and every button on screen', `held ${s.objects.held}`);
     await page.screenshot({ path: `${evidence}/s1-landscape-holding.png` });
+    await ctx.close();
+  }
+  // ── S2: passengers (portrait, 3rd person, fresh profile) ──
+  {
+    const { ctx, page, snap } = await open({ width: 390, height: 844 }, true);
+    await sleep(800);
+    let s = await snap();
+    check(s.npcs.count >= 10 && s.npcs.out === 0 && s.npcs.panic === 0, 'passengers sit calmly in their seats at the start', `${s.npcs.count} passengers`);
+    // Walk up the aisle in short steps until a passenger is marked.
+    for (let k = 0; k < 60 && s.objects.targetType !== 'passenger'; k++) { await touchDrag(page, [90, 720], [90, 690], 30, 10 + k); s = await snap(); }
+    check(s.objects.targetType === 'passenger', 'walking up the aisle: a passenger gets the grab marker', `z ${s.z.toFixed(2)}`);
+    await page.screenshot({ path: `${evidence}/s2-target.png` });
+    await tapButton(page, 'grab');
+    await page.waitForFunction(() => window.__fp.snapshot().npcs.held >= 0, null, { timeout: 5000 }).catch(() => {});
+    s = await snap();
+    check(s.npcs.held >= 0 && await page.locator('#btn-grab').textContent() === '던지기', 'grab picks the passenger up (they dangle); the button says 던지기', `held ${s.npcs.held}`);
+    await sleep(400); await page.screenshot({ path: `${evidence}/s2-carry.png` });
+    const who = s.npcs.held, p0 = await page.evaluate((i) => window.__fp.npc(i), who);
+    await tapButton(page, 'grab');
+    await page.waitForFunction(() => window.__fp.snapshot().npcs.thrown === 1, null, { timeout: 5000 }).catch(() => {});
+    await sleep(250); await page.screenshot({ path: `${evidence}/s2-flying.png` });
+    await sleep(1500);
+    s = await snap(); const p1 = await page.evaluate((i) => window.__fp.npc(i), who);
+    check(s.npcs.thrown === 1 && Math.hypot(p1.x - p0.x, p1.z - p0.z) > 1.5 && p1.state === 'out', 'the throw sends the passenger flying; they are knocked out', `flew ${Math.hypot(p1.x - p0.x, p1.z - p0.z).toFixed(2)} m, ${p1.state}`);
+    await page.screenshot({ path: `${evidence}/s2-knocked-out.png` });
+    // Guide: step 1 (walk 3 m) was not finished yet; once it is, the throw already done counts at once.
+    await touchDrag(page, [90, 720], [90, 780], 2600, 90);
+    await page.waitForFunction(() => window.__fp.snapshot().tutorial === 'bin', null, { timeout: 10000 }).catch(() => {});
+    s = await snap();
+    check(s.tutorial === 'bin', 'the thrown passenger counts for guide step 2 as soon as step 1 is done', s.tutorial);
+    const up = await page.waitForFunction((i) => window.__fp.npc(i).state !== 'out', who, { timeout: 30000 }).then(() => true, () => false);
+    check(up, 'the knocked-out passenger gets up again after a while');
+    s = await snap();
+    check(s.npcs.panic + s.npcs.surprised > 0 || s.npcs.knockouts > 1, 'the noise surprised or panicked other passengers', `panic ${s.npcs.panic}, surprised ${s.npcs.surprised}`);
+    await page.screenshot({ path: `${evidence}/s2-after.png` });
     await ctx.close();
   }
   // ── Landscape phone, first start ──

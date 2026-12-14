@@ -2,8 +2,8 @@
   "status": "PROVISIONAL",
   "default": "mid",
   "levels": {
-    "low": { "pixelRatio": 1, "shadows": false, "debrisSeconds": 3, "debrisMax": 20 },
-    "mid": { "pixelRatio": 1.5, "shadows": false, "debrisSeconds": 5, "debrisMax": 40 },
-    "high": { "pixelRatio": 2, "shadows": true, "debrisSeconds": 8, "debrisMax": 64 }
+    "low": { "pixelRatio": 1, "shadows": false, "debrisSeconds": 3, "debrisMax": 20, "ragdollMax": 4 },
+    "mid": { "pixelRatio": 1.5, "shadows": false, "debrisSeconds": 5, "debrisMax": 40, "ragdollMax": 7 },
+    "high": { "pixelRatio": 2, "shadows": true, "debrisSeconds": 8, "debrisMax": 64, "ragdollMax": 12 }
   }
 }

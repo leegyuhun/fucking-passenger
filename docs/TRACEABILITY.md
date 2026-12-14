@@ -10,7 +10,7 @@ One table: PRD requirement → Sprint(s) → status. Status values: **Done** (bu
 | FR-04 | Tags and rules engine (`verb + tag → result`), area effects | S3 | — | Planned |
 | FR-05 | Environment systems as modules chained by an event bus | S3, S5 | — | Planned |
 | FR-06 | Destruction with pre-split pieces, pooled debris, detach thresholds | S1, S3 | physics, interact, objects | Partial (S1: break speed per type, pre-split pieces, pooled debris with quality lifetime; detach S3) |
-| FR-07 | NPC state machine, personalities, ragdoll and recovery, aisle pathfinding | S2 | — | Planned |
+| FR-07 | NPC state machine, personalities, ragdoll and recovery, aisle pathfinding | S2, S6 | npc, passengers, smoke | Partial (S2: calm / surprised / panic / knocked out / getting up, three personality types, noise field, ragdoll switch and recovery, walking back to the seat along the aisle; play check pending; anger, fighting back and crowding S6) |
 | FR-08 | Suppression gauge | S6 | — | Planned |
 | FR-09 | Chaos score, combo, indirect damage, chain count | S4 | — | Planned |
 | FR-10 | Replay ring buffer, slow motion, highlights | S4 | — | Planned |
@@ -18,9 +18,9 @@ One table: PRD requirement → Sprint(s) → status. Status values: **Done** (bu
 | FR-12 | Big events | S7 | — | Planned |
 | FR-13 | Meta: unlocks, costumes, abilities, items, encyclopedia, achievements, records | S9+ | — | Planned |
 | FR-14 | Local save with version field and migration | S0, S8 | save | Partial (S0: v1 preferences, migration chain, fixtures) |
-| FR-15 | Standard features: settings menu (quality, default view, FOV, shake, guide again, restart) and first-play guide | S0, S8 | save, tutorial, smoke | Partial (S0: full settings menu and guide card; guide steps 2–5 wait for S2/S3/S4 signals) |
-| NFR-01 | Performance: 60 FPS goal, 30 floor on mid-to-upper phones; 3 quality levels | S0, S8 | data | Partial (S0: three levels change pixel ratio and shadows; S1: debris lifetime and count) |
-| NFR-02 | Pooling | S1+ | physics | Partial (S1: debris pieces from a fixed pool) |
+| FR-15 | Standard features: settings menu (quality, default view, FOV, shake, guide again, restart) and first-play guide | S0, S8 | save, tutorial, smoke | Partial (S0: full settings menu and guide card; S2: step 2 completes on a thrown passenger; steps 3–5 wait for S3/S4 signals) |
+| NFR-01 | Performance: 60 FPS goal, 30 floor on mid-to-upper phones; 3 quality levels | S0, S8 | data | Partial (S0: three levels change pixel ratio and shadows; S1: debris lifetime and count; S2: how many ragdolls simulate at once) |
+| NFR-02 | Pooling | S1+ | physics | Partial (S1: debris pieces from a fixed pool; S2: ragdoll bodies made once per passenger, noise events in fixed rings) |
 | NFR-03 | Data-only extension | S0+ | data, check_dependencies | Partial (S0: loader pattern and checks for every table) |
 | NFR-04 | Pure, tested rules/score/gauge modules | S0+ | check_dependencies | Partial (S0: `src/sim/` purity enforced; S1: physics world without browser globals, tested in Node) |
-| NFR-05 | Readability in chaos | S1, S4, S6 | camera | Partial (S1: grab-target marker, seats hiding the target fade, over-the-shoulder 3rd person) |
+| NFR-05 | Readability in chaos | S1, S4, S6 | camera | Partial (S1: grab-target marker, seats hiding the target fade, over-the-shoulder 3rd person; S2: passengers hiding the player or the target fade, knock-out stars) |

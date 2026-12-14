@@ -1,0 +1,13 @@
+{
+  "status": "PROVISIONAL",
+  "headRadius": 0.3,
+  "neckGap": 0.02,
+  "torso": { "width": 0.4, "height": 0.48, "depth": 0.28 },
+  "arm": { "length": 0.42, "radius": 0.075 },
+  "leg": { "length": 0.44, "radius": 0.095, "spread": 0.1 },
+  "mass": 45,
+  "massShare": { "torso": 0.5, "head": 0.14, "arm": 0.06, "leg": 0.12 },
+  "walk": { "strideDeg": 34, "cyclesPerMeter": 0.75, "armSwingDeg": 28 },
+  "seatedLegDeg": 82,
+  "player": { "skin": "#ffd2a8", "hair": "#5a3520", "shirt": "#ff9e2e", "pants": "#3d4773", "hairStyle": "short" }
+}

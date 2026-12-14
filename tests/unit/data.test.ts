@@ -2,10 +2,12 @@
 import { describe, expect, it } from 'vitest';
 import { validateCabin } from '../../src/data/cabin';
 import { validateCamera } from '../../src/data/camera';
+import { validateCharacter } from '../../src/data/character';
 import { validateControls } from '../../src/data/controls';
 import { validateInput } from '../../src/data/input';
 import { validateInteraction } from '../../src/data/interaction';
 import { validateMovement } from '../../src/data/movement';
+import { validateNpcs } from '../../src/data/npcs';
 import { validateObjects } from '../../src/data/objects';
 import { validatePhysics } from '../../src/data/physics';
 import { validateQuality } from '../../src/data/quality';
@@ -13,7 +15,7 @@ import { validateTags } from '../../src/data/tags';
 import { validateTutorial } from '../../src/data/tutorial';
 
 const VALIDATORS: Record<string, (v: unknown) => unknown> = {
-  cabin: validateCabin, camera: validateCamera, controls: validateControls, input: validateInput, interaction: validateInteraction, movement: validateMovement,
+  cabin: validateCabin, camera: validateCamera, character: validateCharacter, npcs: validateNpcs, controls: validateControls, input: validateInput, interaction: validateInteraction, movement: validateMovement,
   objects: validateObjects, physics: validatePhysics, quality: validateQuality, tags: validateTags, tutorial: validateTutorial,
 };
 const RAW = import.meta.glob('../../data/*.json', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;
@@ -53,5 +55,26 @@ describe('data tables', () => {
     const t = read('tags'); t.tags.push({ id: 'loose', name: '중복' });
     expect(() => validateTags(t)).toThrow(/duplicate/);
     expect(() => validatePhysics({ ...read('physics'), stepHz: 10 })).toThrow(/stepHz/);
+  });
+  it('character and passenger tables keep their rules', () => {
+    const c = read('character'); c.massShare.torso = 0.6;
+    expect(() => validateCharacter(c)).toThrow(/add up to 1/);
+    const c2 = read('character'); c2.player.shirt = 'orange';
+    expect(() => validateCharacter(c2)).toThrow(/#rrggbb/);
+    const c3 = read('character'); c3.player.hairStyle = 'mohawk';
+    expect(() => validateCharacter(c3)).toThrow(/hairStyle/);
+    const n = read('npcs'); n.placements.push({ type: 'ghost', look: 0, row: 0, side: 'left', seat: 2 });
+    expect(() => validateNpcs(n)).toThrow(/unknown passenger type/);
+    const n2 = read('npcs'); n2.placements.push({ ...n2.placements[0] });
+    expect(() => validateNpcs(n2)).toThrow(/already taken/);
+    const o = read('objects').placements.find((p: { spot: string }) => p.spot === 'seat');
+    const n3 = read('npcs'); n3.placements.push({ type: 'ordinary', look: 0, row: o.row, side: o.side, seat: o.seat });
+    expect(() => validateNpcs(n3)).toThrow(/already taken/);
+    const n4 = read('npcs'); n4.placements[0].look = n4.looks.length;
+    expect(() => validateNpcs(n4)).toThrow(/look/);
+    const n5 = read('npcs'); n5.types.ordinary.panicAt = 0.1;
+    expect(() => validateNpcs(n5)).toThrow(/panicAt/);
+    const n6 = read('npcs'); delete n6.noise.amount.land;
+    expect(() => validateNpcs(n6)).toThrow(/land/);
   });
 });

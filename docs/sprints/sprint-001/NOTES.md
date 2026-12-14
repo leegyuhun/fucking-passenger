@@ -104,7 +104,9 @@ up, throw sends it, hit breaks a bottle, both orientations, PC clicks), then the
     dropped: raising the hold point (worse: 12/252 with the size margin), less spin (no gain).
   - Regression test `tests/unit/physics.test.ts` ("a throw follows the arc shown…", 180 throws); it fails without the
     margin.
-- Play check round 2: **pending** (the user's words go here verbatim).
+- Play check round 2: **pending.** On 2026-12-15 the user deferred the play checks to the end: "현재 계획되어있는 부분 다
+  진행해줘 마지막에 확인할게 자러간다". Later Sprints go ahead on that instruction; the S1 gate ("던지는 손맛") is asked
+  together with the later play checks, and the answer goes here verbatim.
 
 ## 남은 문제 / Open
 - Phone play check of grabbing, throwing and hitting in both views (S1 gate); camera shoulder/pitch numbers are part of

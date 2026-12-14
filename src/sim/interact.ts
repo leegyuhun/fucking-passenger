@@ -3,13 +3,21 @@
 import { forward, segmentBox, type Box, type Vec3 } from './geom';
 import type { Weight } from './objects';
 
+/** firstSide moves the 1st-person hold point to the right (a carried passenger hangs beside the view, not in it). */
+export interface HoldShape { thirdForward: number; thirdHeight: number; firstForward: number; firstDown: number; firstSide: number; wallMargin: number }
+
 export interface InteractionConfig {
   /** Reach is measured from the chest (body.y + chestHeight). */
   chestHeight: number;
   grab: { reach: number; coneDeg: number };
+  /** A passenger's pick score is multiplied by this (below 1: a passenger wins over a thing at a similar spot — the
+   *  most reactive target, PRD 3.1). */
+  passengerPreference: number;
   /** maxSpeed caps how fast a punch sends a light unbroken thing (the break check uses the full impulse). */
   hit: { reach: number; coneDeg: number; impulse: number; upFraction: number; maxSpeed: number; cooldownSeconds: number; swingSeconds: number };
-  hold: { thirdForward: number; thirdHeight: number; firstForward: number; firstDown: number; wallMargin: number };
+  hold: HoldShape;
+  /** Where a carried passenger hangs: farther out and lower in 1st person so they do not fill the view. */
+  holdPassenger: HoldShape;
   throw: {
     speed: Record<Weight, number>; liftDeg: number; minPitchDeg: number; maxPitchDeg: number; spin: number;
     ignorePlayerSeconds: number; swingSeconds: number; arcPoints: number; arcStepSeconds: number;
@@ -21,9 +29,10 @@ const v3 = (): Vec3 => ({ x: 0, y: 0, z: 0 });
 
 /** Best target for a reach from (px, py, pz) facing `yaw`: the nearest one inside reach and inside the horizontal cone,
  *  with things straight ahead preferred over things at the edge, and nothing solid (seat back, seat, bin, wall) on the
- *  line to it. positions: xyz per object; usable: 1 if it can be picked. Returns the index or -1. One linear pass, no
- *  allocation; the line check runs only for candidates that would win. */
-export function pickTarget(px: number, py: number, pz: number, yaw: number, positions: Float32Array, usable: Uint8Array, count: number, reach: number, coneDeg: number, solids: readonly { box: Box }[]): number {
+ *  line to it. positions: xyz per object; usable: 1 if it can be picked; weight: optional score multiplier per target
+ *  (lower wins). Returns the index or -1. One linear pass, no allocation; the line check runs only for candidates that
+ *  would win. */
+export function pickTarget(px: number, py: number, pz: number, yaw: number, positions: Float32Array, usable: Uint8Array, count: number, reach: number, coneDeg: number, solids: readonly { box: Box }[], weight: Float32Array | null = null): number {
   const fx = -Math.sin(yaw), fz = -Math.cos(yaw), cosCone = Math.cos(coneDeg * RAD);
   let best = -1, bestScore = Infinity;
   for (let i = 0; i < count; i++) {
@@ -34,7 +43,7 @@ export function pickTarget(px: number, py: number, pz: number, yaw: number, posi
     const h = Math.hypot(dx, dz);
     const cos = h < 1e-6 ? 1 : (dx * fx + dz * fz) / h;
     if (cos < cosCone) continue;
-    const score = d * (2 - cos);
+    const score = d * (2 - cos) * (weight ? weight[i] : 1);
     if (score >= bestScore || blocked(px, py, pz, positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2], solids)) continue;
     bestScore = score; best = i;
   }
@@ -107,11 +116,11 @@ export function impactDeltaV(px: number, py: number, pz: number, vx: number, vy:
 /** Where a held thing is carried. 3rd person: in front of the chest along the heading. 1st person: in front of and
  *  a little below the eye along the view. Pulled back toward the chest when it would sit inside a solid. */
 export function holdPoint(first: boolean, bx: number, by: number, bz: number, heading: number, eye: Vec3, viewYaw: number, viewPitch: number,
-  cfg: InteractionConfig, solids: readonly { box: Box }[], out: Vec3): Vec3 {
-  const h = cfg.hold;
+  cfg: InteractionConfig, solids: readonly { box: Box }[], out: Vec3, h: HoldShape = cfg.hold): Vec3 {
   if (first) {
     forward(viewYaw, viewPitch, out);
-    out.x = eye.x + out.x * h.firstForward; out.y = eye.y + out.y * h.firstForward - h.firstDown; out.z = eye.z + out.z * h.firstForward;
+    out.x = eye.x + out.x * h.firstForward + Math.cos(viewYaw) * h.firstSide; out.y = eye.y + out.y * h.firstForward - h.firstDown;
+    out.z = eye.z + out.z * h.firstForward - Math.sin(viewYaw) * h.firstSide;
   } else {
     out.x = bx - Math.sin(heading) * h.thirdForward; out.y = by + h.thirdHeight; out.z = bz - Math.cos(heading) * h.thirdForward;
   }
