@@ -1,0 +1,14 @@
+// Quality levels (PRD 12, NFR-01): three steps that change only how the game looks (pixel ratio, shadows), never what
+// happens in it. Numbers per level come from data/quality.json.
+export type QualityLevel = 'low' | 'mid' | 'high';
+export const QUALITY_LEVELS: readonly QualityLevel[] = ['low', 'mid', 'high'];
+export const QUALITY_LABEL: Readonly<Record<QualityLevel, string>> = Object.freeze({ low: '낮음', mid: '보통', high: '높음' });
+export interface QualitySettings { pixelRatio: number; shadows: boolean }
+export interface QualityConfig { default: QualityLevel; levels: Record<QualityLevel, QualitySettings> }
+/** Settings menu: low → mid → high → low. */
+export const nextQuality = (q: QualityLevel): QualityLevel => QUALITY_LEVELS[(QUALITY_LEVELS.indexOf(q) + 1) % QUALITY_LEVELS.length];
+/** Settings menu: cycles through the allowed values (wraps around). */
+export function nextOption(options: readonly number[], current: number): number {
+  const i = options.indexOf(current);
+  return options[(i + 1) % options.length];
+}

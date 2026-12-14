@@ -1,0 +1,152 @@
+// Browser smoke check of the built game (npm run test:browser builds first). Headless Chromium with SwiftShader and
+// emulated touch: it is a functional check, not device or performance evidence. Screenshots go to
+// docs/sprints/sprint-000/evidence/ (git-ignored).
+import { chromium } from '@playwright/test';
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { preview } from 'vite';
+
+const evidence = resolve(process.env.FP_EVIDENCE || 'docs/sprints/sprint-000/evidence');
+await mkdir(evidence, { recursive: true });
+const server = await preview({ preview: { port: 0, host: '127.0.0.1' }, logLevel: 'silent' });
+const url = server.resolvedUrls.local[0];
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const results = [], errors = [];
+const check = (ok, name, detail = '') => { results.push({ ok, name }); console.log(`${ok ? '✓' : '✗'} ${name}${detail ? ` (${detail})` : ''}`); if (!ok) process.exitCode = 1; };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function open(viewport, touch, storage) {
+  const ctx = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch, deviceScaleFactor: 1, storageState: storage });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.goto(url);
+  await page.waitForFunction(() => window.__fp && window.__fp.snapshot().frame > 5, null, { timeout: 30000 });
+  return { ctx, page, snap: () => page.evaluate(() => window.__fp.snapshot()) };
+}
+async function touchDrag(page, from, to, holdMs, id = 1) {
+  const cdp = await page.context().newCDPSession(page);
+  const pt = (x, y) => [{ x, y, id }];
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pt(from[0], from[1]) });
+  const steps = 8;
+  for (let i = 1; i <= steps; i++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: pt(from[0] + (to[0] - from[0]) * i / steps, from[1] + (to[1] - from[1]) * i / steps) }); await sleep(16); }
+  await sleep(holdMs);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await cdp.detach();
+}
+const tapButton = async (page, id) => { const r = (await page.evaluate(() => window.__fp.snapshot().layout)).buttons[id]; await page.touchscreen.tap(r.x + r.w / 2, r.y + r.h / 2); await sleep(150); };
+// Presses are taken by the next game frame; headless frames are slow, so wait for the state instead of a fixed time.
+const waitMode = (page, mode) => page.waitForFunction((m) => window.__fp.snapshot().mode === m, mode, { timeout: 5000 }).catch(() => {});
+const inside = (l) => Object.values(l.buttons).every((r) => r.x >= 0 && r.y >= 0 && r.x + r.w <= l.width && r.y + r.h <= l.height);
+
+try {
+  // ── Portrait phone, first start ──
+  {
+    const { ctx, page, snap } = await open({ width: 390, height: 844 }, true);
+    let s = await snap();
+    check(s.mode === 'third' && s.orientation === 'portrait', 'first start in portrait: 3rd person', `${s.mode}/${s.orientation}`);
+    check(s.save === 'new' && s.tutorial === 'move', 'fresh profile: new save, guide at step 1 (move)', `${s.save}/${s.tutorial}`);
+    check(await page.locator('#tutorial').isVisible() && await page.locator('#settings-toggle').isVisible(), 'guide card and settings button are visible');
+    check(!s.pulled && s.avatarOpacity === 1, 'spawn: the 3rd-person camera has room behind the player', `distance ${s.cameraDistance.toFixed(2)} m`);
+    await page.screenshot({ path: `${evidence}/portrait-3p-start.png` });
+    const z0 = s.z;
+    await touchDrag(page, [90, 720], [90, 640], 1600);
+    s = await snap();
+    check(z0 - s.z > 2 && Math.abs(s.x) < 0.5, 'stick drag up walks up the aisle', `moved ${(z0 - s.z).toFixed(2)} m, x ${s.x.toFixed(2)}`);
+    await page.waitForFunction(() => window.__fp.snapshot().tutorial === 'throw', null, { timeout: 15000 }).catch(() => {});
+    s = await snap();
+    check(s.tutorial === 'throw', 'walking finishes guide step 1 and shows step 2', s.tutorial);
+    const z1 = s.z; await sleep(400); s = await snap();
+    check(Math.abs(s.z - z1) < 1e-3, 'lifting the finger stops the player');
+    const yaw0 = s.yawDeg;
+    await touchDrag(page, [200, 250], [300, 250], 100, 2);
+    s = await snap();
+    check(Math.abs(s.yawDeg - yaw0) > 10, 'dragging the upper screen turns the camera', `${(s.yawDeg - yaw0).toFixed(1)}°`);
+    await page.screenshot({ path: `${evidence}/portrait-3p-looked.png` });
+    // Turn the camera toward the seats: they fade when they hide the player.
+    await touchDrag(page, [200, 250], [200 + 360, 250], 100, 3);
+    await sleep(300); s = await snap();
+    await page.screenshot({ path: `${evidence}/portrait-3p-side.png` });
+    check(s.faded > 0 || s.pulled, 'camera turned across the seats: pulled in or seats see-through', `faded ${s.faded}, pulled ${s.pulled}`);
+    await tapButton(page, 'view'); await waitMode(page, 'first');
+    s = await snap();
+    check(s.mode === 'first', 'view button: 3rd → 1st person at once', s.mode);
+    await page.screenshot({ path: `${evidence}/portrait-1p.png` });
+    // Turn the phone: the game keeps running, only the controls move.
+    const f0 = s.frame;
+    await page.setViewportSize({ width: 844, height: 390 });
+    await sleep(600); s = await snap();
+    check(s.orientation === 'landscape' && s.mode === 'first' && s.frame > f0 + 10, 'rotate to landscape: game keeps going, view unchanged', `${s.orientation}/${s.mode}, +${s.frame - f0} frames`);
+    check(inside(s.layout), 'landscape: every button on screen');
+    await page.screenshot({ path: `${evidence}/landscape-1p.png` });
+    await tapButton(page, 'view'); await waitMode(page, 'third'); s = await snap();
+    check(s.mode === 'third', 'landscape view button: back to 3rd person');
+    await page.screenshot({ path: `${evidence}/landscape-3p.png` });
+    // Walk backward into the rear bulkhead in 3rd person: whatever the auto-follow does, the camera never leaves the cabin.
+    await page.setViewportSize({ width: 390, height: 844 }); await sleep(300);
+    const cams = [];
+    const watch = setInterval(() => { snap().then((v) => cams.push(v)).catch(() => {}); }, 100);
+    await touchDrag(page, [90, 640], [90, 760], 3000, 4);
+    clearInterval(watch); s = await snap(); cams.push(s);
+    const out = cams.filter((v) => v.mode === 'third' && !(Math.abs(v.camera.x) < v.cabin.halfWidth && v.camera.y > 0 && v.camera.y < v.cabin.height && v.camera.z > 0 && v.camera.z < v.cabin.length));
+    check(out.length === 0 && cams.some((v) => v.pulled), 'walking back to the rear wall: the camera is pulled in and never leaves the cabin', `${cams.length} samples, pulled ${cams.filter((v) => v.pulled).length}`);
+    await page.screenshot({ path: `${evidence}/portrait-3p-rear-wall.png` });
+    // Reload keeps the choice.
+    await tapButton(page, 'view'); await waitMode(page, 'first');
+    await page.reload(); await page.waitForFunction(() => window.__fp && window.__fp.snapshot().frame > 5);
+    s = await snap();
+    check(s.mode === 'first' && s.save === 'loaded', 'reload: saved view choice is kept (not the orientation default)', `${s.mode}/${s.save}`);
+    check(s.tutorial === 'hidden', 'reload: a returning save does not show the guide again', s.tutorial);
+    // Settings: open, the danger item asks first, cancel changes nothing, confirm restarts.
+    await page.click('#settings-toggle');
+    const items = await page.locator('#settings-menu .settings-main .settings-item:visible').allTextContents();
+    check(items.length === 7 && items.some((t) => t.startsWith('화질')) && items.includes('처음부터 하기') && items.includes('안내 다시 보기') && items.includes('닫기'), 'settings panel items', items.join(' | '));
+    await page.screenshot({ path: `${evidence}/settings.png` });
+    await page.click('text=처음부터 하기');
+    check(await page.locator('.settings-confirm').isVisible(), '"처음부터 하기" asks for confirmation first');
+    await page.click('.settings-confirm .settings-item:not(.danger)'); // 취소
+    check(await page.locator('#settings-menu').isHidden(), '"취소" closes without changes');
+    await page.click('#settings-toggle'); await page.click('text=처음부터 하기');
+    await page.evaluate(() => { window.__beforeRestart = true; });
+    await page.click('.settings-confirm .settings-item.danger'); // "처음부터 시작" (the message text also contains those words)
+    await page.waitForFunction(() => !window.__beforeRestart && window.__fp && window.__fp.snapshot().frame > 5, null, { timeout: 30000 });
+    s = await snap();
+    check(s.save === 'restarted' && s.mode === 'third' && s.tutorial === 'move', 'restart: save erased, orientation default again, guide from step 1', `${s.save}/${s.mode}/${s.tutorial}`);
+    await ctx.close();
+  }
+  // ── Landscape phone, first start ──
+  {
+    const { ctx, page, snap } = await open({ width: 844, height: 390 }, true);
+    const s = await snap();
+    check(s.mode === 'first' && s.orientation === 'landscape', 'first start in landscape: 1st person', `${s.mode}/${s.orientation}`);
+    check(inside(s.layout), 'landscape: every button on screen');
+    await page.screenshot({ path: `${evidence}/landscape-first-start.png` });
+    await ctx.close();
+  }
+  // ── Desktop keyboard ──
+  {
+    const { ctx, page, snap } = await open({ width: 1280, height: 720 }, false);
+    let s = await snap(); const z0 = s.z;
+    await page.keyboard.down('KeyW'); await sleep(800);
+    s = await snap();
+    check(z0 - s.z > 1, 'W walks forward', `${(z0 - s.z).toFixed(2)} m`);
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    const z1 = (await snap()).z; await sleep(400); s = await snap();
+    check(Math.abs(s.z - z1) < 1e-3, 'window blur releases a held key (no walking on alone)');
+    await page.keyboard.up('KeyW');
+    const m0 = s.mode; await page.keyboard.press('KeyV'); await waitMode(page, m0 === 'first' ? 'third' : 'first'); s = await snap();
+    check(s.mode !== m0, 'V switches the view', `${m0} → ${s.mode}`);
+    await page.keyboard.press('Space');
+    const peak = await page.waitForFunction(() => window.__fp.snapshot().y > 0.05, null, { timeout: 5000 }).then(() => true, () => false);
+    check(peak, 'Space jumps');
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await page.screenshot({ path: `${evidence}/desktop.png` });
+    await ctx.close();
+  }
+  check(errors.length === 0, 'no page errors', errors.slice(0, 3).join(' / '));
+} finally {
+  await browser.close();
+  await new Promise((r) => server.httpServer.close(r));
+}
+console.log(`\n${results.filter((r) => r.ok).length} passed, ${results.filter((r) => !r.ok).length} failed`);

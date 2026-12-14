@@ -1,0 +1,86 @@
+# Controls and camera
+
+Current behaviour (S0) and the rules later Sprints keep. Numbers live in `data/input.json`, `data/camera.json`,
+`data/controls.json` and `data/movement.json`; the logic is pure (`src/sim/input.ts`, `src/sim/camera.ts`,
+`src/sim/layout.ts`, `src/sim/movement.ts`) and unit-tested.
+
+## Views (PRD 6.1)
+
+| | 1st person | 3rd person |
+|---|---|---|
+| Camera | at the eyes (`firstPerson.eyeHeight`), looks where the player looks | behind and above the character on an orbit (`thirdPerson.<orientation>.distance`, `pitchDeg`), aimed a little above it (`lookLiftDeg`) so the character stands low on screen with the way ahead visible |
+| Body | head hidden; own arms (sleeves and hands) low in view; legs and torso visible when looking down | whole 2.5-head character |
+| Heading | the body faces the look direction | the body turns toward where it walks; after `followDelaySeconds` without a manual look, while moving, the camera swings behind it (`followRate`) |
+| FOV | player setting (`fovOptions`, default `fovDefault`) | fixed `thirdPerson.fovDeg` |
+
+- **Switching:** the view button (top right) or `V` switches at once. Yaw is kept, so the player looks the same way.
+- **Default:** the first start picks portrait → 3rd person, landscape → 1st person (`camera.defaults`, also asserted by
+  `tools/check_data.mjs`) and saves that choice; afterwards the saved choice wins whatever the orientation. Restart
+  ("처음부터 하기") erases it, so the orientation default applies again.
+- **Walls (3rd person):** a line from the pivot (`pivotHeight` above the feet) to the wanted camera position is tested
+  against the walls, bulkheads, floor and ceiling grown by `wallMargin`; the camera stops at the first hit, never closer
+  than `minDistance`. Closer than `avatarFadeStart` the character fades, fully hidden at `avatarFadeEnd`.
+- **See-through (3rd person):** seats, seat backs and bins between the camera and the character's head or chest (or
+  containing the camera) fade to `fadeOpacity` over `fadeSeconds` and come back the same way. Which parts block and which
+  fade is a flag per cabin part (`src/sim/cabin.ts`): structure blocks, furniture fades.
+
+## Touch layout (PRD 6.2)
+
+Computed by `controlLayout(width, height, safeArea, controls)`; every button at least `minTouchPx` (44), inside the safe
+area, none overlapping (tested on 360×640 up to 1280×720 in both orientations). Turning the phone only re-runs the
+layout: the game keeps running, the view does not change.
+
+```
+Portrait (one hand)                    Landscape (two hands)
+┌──────────────────────[3인칭][설정]┐   ┌──────────────────────────────────[1인칭][설정]┐
+│  look zone: drag to look around  │   │                  │ look zone: drag to look    │
+│  (upper part, below the top bar) │   │                  │ (rest of the right side)   │
+│                                  │   │ stick zone       │                            │
+│                    [때리기][잡기] │   │ (lower left)     │             [때리기][잡기] │
+│ stick zone         [점프][ 상황 ] │   │                  │             [점프][ 상황 ] │
+└──────────────────────────────────┘   └───────────────────────────────────────────────┘
+```
+
+- **Floating stick:** a finger landing in the stick zone becomes the stick's centre (kept `edgeMarginCssPx` from the
+  edges); dragging up to `radiusCssPx` gives full speed, inside `deadZone` nothing. Up to `runThreshold` the character
+  walks with speed proportional to the stick, beyond it runs. A second finger in the stick zone does not steal it.
+- **Look drag:** a finger landing in the look zone turns the camera (`look.touchDegPerPx`); pitch is clamped to
+  `camera.look`. Dragging right turns right, up looks up. On narrow phones the stick zone stops short of the button
+  cluster.
+- **Buttons** act on press (pointerdown), never start the stick or a look drag, and work with several fingers at once.
+  - 상황 (situation, the big one): label and action follow the most interesting target nearby (S3); S0 shows "주변에 없음".
+  - 잡기 (grab/throw, S1), 때리기 (hit, S1), 점프 (jump, now). Landscape gets 발차기 (kick) when kick exists.
+  - Not built yet → a short toast says which Sprint brings it.
+- The guide card sits in the upper middle under the top buttons; it never covers the stick, the cluster or the character.
+
+## PC (PRD 6.2)
+
+| Input | Action |
+|---|---|
+| W A S D / arrows | move (camera-relative) |
+| mouse | look — click the game once to capture the pointer, Esc releases it; without capture, drag with the left button |
+| left click (captured) | hit |
+| right click (captured) | grab / throw |
+| E | situation action |
+| Space | jump |
+| V | switch 1st / 3rd person |
+
+## Never stuck
+
+Everything held (stick, keys, look drag, waiting presses) is released when the finger lifts or the pointer is
+cancelled, the window loses focus (`blur`), the page is left (`pagehide`) or the tab is hidden (`visibilitychange`).
+A long frame is clamped (`movement.maxDeltaSeconds`) so a resume never jumps the character through a seat.
+
+## Movement in the cabin
+
+The character is a cylinder (`radius`, `height`). Walls, bulkheads, seats, seat backs and bins are solid; the character
+slides along them. It can jump (`jumpSpeed`, `gravity`), land on and walk over seat cushions (anything not higher than
+`stepUp` above the feet counts as ground) and drop off again; the head stops at the ceiling.
+
+## Playing on a phone
+
+1. On this PC: `npm run dev` (Vite listens on every network interface, port 5173).
+2. On the phone, on the same Wi-Fi: open `http://<PC LAN address>:5173/` (the address is printed by Vite as "Network").
+3. From outside the home network: add the host name to `vite.allowed-hosts.local.json` (a JSON array, git-ignored) and
+   forward port 5173 on the router; the page is then `http://<host name>:5173/`.
+4. The dev server saves under its own channel (`fucking-passenger-save-dev`), apart from built pages.

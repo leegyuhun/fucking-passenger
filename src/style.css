@@ -1,0 +1,58 @@
+:root {
+  --safe-top: env(safe-area-inset-top, 0px); --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px); --safe-left: env(safe-area-inset-left, 0px);
+  color-scheme: light; font-family: system-ui, -apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+}
+html, body { margin: 0; height: 100%; overflow: hidden; background: #9fd1fa; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+#game { display: block; position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; outline: none; }
+#loading { position: fixed; inset: 0; display: grid; place-items: center; font: 800 18px system-ui, sans-serif; color: #1d2a44; }
+#error { position: fixed; inset: 24px; display: grid; place-items: center; text-align: center; font: 700 16px/1.5 system-ui, sans-serif; color: #1d2a44; word-break: keep-all; }
+
+/* On-screen controls (src/game/hud.ts). Positions come from src/sim/layout.ts in CSS px. */
+#hud { position: fixed; inset: 0; pointer-events: none; z-index: 2; }
+.hud-btn { position: fixed; pointer-events: auto; touch-action: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  border-radius: 50%; border: 3px solid #1d2a44; background: rgba(255, 255, 255, 0.86); color: #1d2a44; font: 900 15px system-ui, sans-serif;
+  box-shadow: 0 3px 0 #1d2a44; padding: 0; -webkit-tap-highlight-color: transparent; }
+.hud-btn.big { background: #ffd23f; font-size: 18px; }
+.hud-btn.big .sub { font-size: 11px; font-weight: 800; opacity: 0.75; }
+.hud-btn.top { border-radius: 14px; font-size: 14px; background: rgba(255, 255, 255, 0.9); }
+.hud-btn.pressed { transform: translateY(2px); box-shadow: 0 1px 0 #1d2a44; }
+#stick { position: fixed; width: 104px; height: 104px; margin: -52px 0 0 -52px; border-radius: 50%; border: 3px solid rgba(29, 42, 68, 0.55); background: rgba(255, 255, 255, 0.25); pointer-events: none; }
+#stick .stick-knob { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: rgba(255, 255, 255, 0.92); border: 3px solid #1d2a44; }
+#toast { position: fixed; left: 50%; top: 40%; transform: translateX(-50%); margin: 0; padding: 8px 14px; border-radius: 12px;
+  background: rgba(29, 42, 68, 0.9); color: #fff; font: 800 13px system-ui, sans-serif; white-space: nowrap; }
+#hint { position: fixed; left: 50%; top: 56%; transform: translateX(-50%); margin: 0; padding: 6px 12px; border-radius: 10px;
+  background: rgba(29, 42, 68, 0.72); color: #fff; font: 700 12px system-ui, sans-serif; white-space: nowrap; max-width: calc(100vw - 24px); overflow: hidden; text-overflow: ellipsis; }
+
+/* Settings panel (src/game/settings-menu.ts; reference: Frontline Forge S24). Top/right are set from the layout. */
+#settings-menu { position: fixed; width: min(240px, calc(100vw - 24px)); z-index: 5; padding: 10px; border-radius: 14px; background: rgba(29, 42, 68, 0.95); color: #fff; }
+#settings-menu .settings-main, #settings-menu .settings-confirm { display: flex; flex-direction: column; gap: 6px; }
+#settings-menu .settings-title { font-size: 15px; font-weight: 900; padding: 0 2px 2px; }
+#settings-menu .settings-item { min-height: 44px; padding: 6px 12px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.25); background: rgba(255, 255, 255, 0.08); color: #fff; font: 700 14px system-ui, sans-serif; text-align: left; }
+#settings-menu .settings-item.danger { color: #ffb3a6; border-color: rgba(255, 120, 100, 0.5); }
+#settings-menu .settings-confirm .settings-item { text-align: center; }
+#settings-menu .settings-confirm .settings-item.danger { background: #c4392f; color: #fff; border-color: #ff8a70; }
+#settings-menu .settings-item.quiet { background: none; border-color: transparent; color: #c9d3e6; text-align: center; }
+#settings-menu .settings-item:disabled { opacity: 0.5; }
+#settings-menu .settings-message { margin: 0 2px 4px; font-size: 13px; line-height: 1.45; word-break: keep-all; overflow-wrap: break-word; }
+
+/* First-play guide card (src/game/tutorial-card.ts). Upper middle, below the top buttons: it never covers the stick,
+   the button cluster or the player (the player stands in the lower half of the view). */
+#tutorial { position: fixed; top: max(70px, calc(var(--safe-top) + 66px)); left: 50%; transform: translateX(-50%); width: min(320px, calc(100vw - 24px)); z-index: 3;
+  padding: 10px 12px; border-radius: 14px; background: rgba(29, 42, 68, 0.9); color: #fff; border: 2px solid #ffd23f; pointer-events: none; }
+#tutorial .tutorial-head { display: flex; align-items: center; gap: 8px; }
+#tutorial .tutorial-step { font: 800 12px system-ui, sans-serif; color: #1d2a44; background: #ffd23f; border-radius: 9px; padding: 1px 7px; font-variant-numeric: tabular-nums; }
+#tutorial .tutorial-step:empty { display: none; }
+#tutorial .tutorial-title { flex: 1; font-size: 16px; font-weight: 900; }
+#tutorial .tutorial-skip { pointer-events: auto; min-height: 44px; min-width: 64px; margin: -8px -6px -6px 0; padding: 0 8px; background: none; border: 0; color: #c9d3e6; font: 700 13px system-ui, sans-serif; text-decoration: underline; }
+#tutorial .tutorial-text { margin: 2px 0 8px; font-size: 14px; font-weight: 650; line-height: 1.4; word-break: keep-all; overflow-wrap: break-word; }
+#tutorial .tutorial-dots { display: flex; gap: 5px; }
+#tutorial .tutorial-dots i { flex: 1; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.2); }
+#tutorial .tutorial-dots i.now { background: rgba(255, 210, 63, 0.6); }
+#tutorial .tutorial-dots i.on { background: #6ee08f; }
+#tutorial[data-state="done"] { border-color: #6ee08f; }
+#tutorial[data-state="done"] .tutorial-text { color: #9af0b2; font-weight: 900; font-size: 16px; }
+
+/* [hidden] last and specific enough that no display rule above overrides it. */
+#game[hidden], #error[hidden], #stick[hidden], #toast[hidden], #hint[hidden], #settings-menu[hidden], #tutorial[hidden],
+#settings-menu .settings-main[hidden], #settings-menu .settings-confirm[hidden], #settings-menu .settings-item[hidden] { display: none; }

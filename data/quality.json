@@ -1,0 +1,9 @@
+{
+  "status": "PROVISIONAL",
+  "default": "mid",
+  "levels": {
+    "low": { "pixelRatio": 1, "shadows": false },
+    "mid": { "pixelRatio": 1.5, "shadows": false },
+    "high": { "pixelRatio": 2, "shadows": true }
+  }
+}

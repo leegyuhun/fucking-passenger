@@ -1,0 +1,11 @@
+node_modules/
+dist/
+coverage/
+.vite/
+*.local
+test-results/
+playwright-report/
+vite.allowed-hosts.local.json
+
+# Measurement / review evidence (screenshots, traces, logs) stays local; the NOTES keep the results.
+**/evidence/

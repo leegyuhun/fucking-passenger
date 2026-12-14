@@ -1,0 +1,5 @@
+{
+  "status": "PROVISIONAL",
+  "stick": { "radiusCssPx": 52, "deadZone": 0.12, "edgeMarginCssPx": 64 },
+  "look": { "touchDegPerPx": 0.28, "mouseDegPerPx": 0.14 }
+}

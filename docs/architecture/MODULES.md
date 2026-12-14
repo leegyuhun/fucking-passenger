@@ -1,0 +1,60 @@
+# Modules and the data pattern
+
+## Layers
+
+```
+main.ts ──▶ game ──▶ data ──▶ sim
+              │                ▲
+              ├────────────────┘
+              └──▶ save
+```
+
+| Module | What it holds | May import | Rules |
+|---|---|---|---|
+| `src/sim/` | pure game logic: movement, camera, input state, layout, cabin layout, guide flow, quality levels; later the rules engine, scoring, combo, suppression gauge | `src/sim/` only | **pure**: no packages (no playcanvas), no JSON, no `window`/`document`/`navigator`/storage/`performance`/`Date`/`Math.random`/`import.meta`/timers/`globalThis` — time and randomness are passed in. Runs in unit tests as is (NFR-04). |
+| `src/save/` | save schema, versions, migrations | `src/save/` only | **pure**, same as sim. Storage access is in `src/game/save-store.ts`. |
+| `src/data/` | one loader per data table | `src/sim/` (types), its own JSON | No packages. `data/<name>.json` is imported only by `src/data/<name>.ts`. |
+| `src/game/` | PlayCanvas scene, DOM HUD, DOM input, settings menu, guide card, storage, the frame loop | sim, data, save, playcanvas | The only place (with `main.ts`) that imports playcanvas. |
+| `src/main.ts` | boot | game, playcanvas, CSS | |
+
+`tools/check_dependencies.mjs` (part of `npm run check`) enforces the table, purity, loaders, "every data table has a
+loader" and no circular imports; `tools/check_dependencies.test.mjs` proves each rule fails when violated. A new top-level
+module under `src/` must be added to the checker with its rules first.
+
+## The data pattern
+
+Every tunable number and every game table is a JSON file in `data/` with a strict loader:
+
+1. `data/<name>.json` — an object with a `status` (`PROVISIONAL` until a play check approves the values, then `APPROVED`).
+2. `src/data/<name>.ts` — `validate<Name>(raw: unknown): <Type>` using the helpers in `src/data/check.ts`: exact keys
+   (unknown or missing fields throw), number ranges, enums, cross-field rules and references to other tables; then
+   `export const <name>Config = validate<Name>(raw)`. The type it returns is declared in `src/sim/` next to the logic
+   that uses it.
+3. `tests/unit/data.test.ts` — the table is listed in `VALIDATORS`; the test checks that every `data/*.json` has a
+   validator, passes it, and that unknown fields, missing fields and an empty status are refused. Add specific bad cases
+   for the table's own rules.
+4. `tools/check_data.mjs` — keeps product rules that live in data (for example the view defaults and the 44 px touch
+   minimum) and checks every number is finite.
+
+Planned tables (PRD 3–7, created by the Sprint that first needs them): `verbs`, `tags`, `rules` (`verb + tag → result`,
+S3), `objects` (S1/S3/S5), `npc_types` (S2), `systems` (S5), `start_conditions`, `missions`, `big_events` (S7),
+`scoring` (S4), `suppression` (S6). Each one follows the four steps above, and its loader checks references across
+tables (a rule names an existing verb and tag, an object's tags exist, a mission names existing verbs/objects). With
+that in place a new object, NPC, mission or event works by adding data only (NFR-03).
+
+## S0 files
+
+| File | Role |
+|---|---|
+| `src/sim/geom.ts` | boxes, segment/box hits, circle push-out, angles |
+| `src/sim/cabin.ts` | the economy section as boxes with solid / camera-blocking / fading flags |
+| `src/sim/movement.ts` | camera-relative walking, running, jumping, sliding, landing on seats |
+| `src/sim/camera.ts` | view defaults, look, 1st/3rd person poses, wall pull, see-through marking, fades |
+| `src/sim/input.ts` | floating stick, keys, presses, look drag, reset |
+| `src/sim/layout.ts` | portrait / landscape control layout |
+| `src/sim/tutorial.ts` | guide steps and card flow |
+| `src/sim/quality.ts` | three quality levels |
+| `src/save/schema.ts` | save v1, migrations, strict parse |
+| `src/game/run.ts` | wires everything; the frame loop |
+| `src/game/scene.ts` | placeholder meshes, character, camera, 1st-person arms, opacity |
+| `src/game/hud.ts`, `input-dom.ts`, `settings-menu.ts`, `tutorial-card.ts`, `save-store.ts` | DOM and storage |

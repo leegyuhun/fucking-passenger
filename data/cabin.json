@@ -1,0 +1,21 @@
+{
+  "status": "PROVISIONAL",
+  "aisleWidth": 0.9,
+  "seatsPerSide": 3,
+  "seatWidth": 0.5,
+  "rows": 8,
+  "seatPitch": 0.86,
+  "seatDepth": 0.48,
+  "seatHeight": 0.45,
+  "backHeight": 1.15,
+  "backThickness": 0.12,
+  "cabinHeight": 2.4,
+  "wallThickness": 0.2,
+  "binHeight": 0.42,
+  "binDepth": 0.6,
+  "frontSpace": 1.6,
+  "rearSpace": 2.4,
+  "windowWidth": 0.32,
+  "windowHeight": 0.42,
+  "windowSill": 0.9
+}

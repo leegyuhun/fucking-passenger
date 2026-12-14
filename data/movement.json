@@ -1,0 +1,13 @@
+{
+  "status": "PROVISIONAL",
+  "walkSpeed": 1.8,
+  "runSpeed": 3.4,
+  "runThreshold": 0.85,
+  "turnRate": 12,
+  "radius": 0.26,
+  "height": 1.6,
+  "stepUp": 0.3,
+  "jumpSpeed": 4.2,
+  "gravity": 12,
+  "maxDeltaSeconds": 0.05
+}
