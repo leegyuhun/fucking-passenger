@@ -52,6 +52,14 @@ export function halfHeight(t: ObjectType): number {
   return t.collider.shape === 'sphere' ? t.collider.size.x / 2 : t.collider.size.y / 2;
 }
 
+/** The largest half extent of the collider: how far the thing reaches from its centre in any direction it can tumble
+ *  to (roughly). The throw-arc preview keeps this clearance from walls and seats, so the arc stops where the thing
+ *  itself would hit, not where its centre would. */
+export function reachRadius(t: ObjectType): number {
+  const s = t.collider.size;
+  return t.collider.shape === 'sphere' ? s.x / 2 : Math.max(s.x, s.y, s.z) / 2;
+}
+
 /** World positions for the placements (seat index 0 is the aisle seat). */
 export function placeObjects(cabin: Cabin, c: CabinConfig, cfg: ObjectsConfig): PlacedObject[] {
   const gap = c.seatPitch - c.seatDepth - c.backThickness;

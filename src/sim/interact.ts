@@ -62,8 +62,9 @@ export function throwVelocity(yaw: number, pitch: number, weight: Weight, cfg: I
 
 const arcA = v3();
 /** Fills `out` with up to cfg.throw.arcPoints points (xyz) of the flight from (x, y, z) with velocity v under gravity,
- *  stopping at the first solid box, the floor or the ceiling. Returns the number of points written. */
-export function throwArc(x: number, y: number, z: number, v: Vec3, gravity: number, ceiling: number, solids: readonly { box: Box }[], cfg: InteractionConfig, out: Float32Array): number {
+ *  stopping at the first solid box, the floor or the ceiling, each grown by `margin` (the thrown thing's size, see
+ *  reachRadius) so the arc ends where the thing would hit. Returns the number of points written. */
+export function throwArc(x: number, y: number, z: number, v: Vec3, gravity: number, ceiling: number, solids: readonly { box: Box }[], cfg: InteractionConfig, out: Float32Array, margin = 0): number {
   const dt = cfg.throw.arcStepSeconds, n = Math.min(cfg.throw.arcPoints, Math.floor(out.length / 3));
   let vx = v.x, vy = v.y, vz = v.z, count = 0;
   arcA.x = x; arcA.y = y; arcA.z = z;
@@ -71,9 +72,9 @@ export function throwArc(x: number, y: number, z: number, v: Vec3, gravity: numb
     const nx = arcA.x + vx * dt, ny = arcA.y + vy * dt - 0.5 * gravity * dt * dt, nz = arcA.z + vz * dt;
     vy -= gravity * dt;
     let t = 1;
-    for (const s of solids) { const h = segmentBox(arcA.x, arcA.y, arcA.z, nx, ny, nz, s.box); if (h >= 0 && h < t) t = h; }
-    if (ny < 0) t = Math.min(t, arcA.y / (arcA.y - ny));
-    if (ny > ceiling) t = Math.min(t, (ceiling - arcA.y) / (ny - arcA.y));
+    for (const s of solids) { const h = segmentBox(arcA.x, arcA.y, arcA.z, nx, ny, nz, s.box, margin); if (h >= 0 && h < t) t = h; }
+    if (ny < margin) t = Math.min(t, Math.max(0, (arcA.y - margin) / (arcA.y - ny)));
+    if (ny > ceiling - margin) t = Math.min(t, Math.max(0, (ceiling - margin - arcA.y) / (ny - arcA.y)));
     arcA.x += (nx - arcA.x) * t; arcA.y += (ny - arcA.y) * t; arcA.z += (nz - arcA.z) * t;
     out[count * 3] = arcA.x; out[count * 3 + 1] = arcA.y; out[count * 3 + 2] = arcA.z; count++;
     if (t < 1) break;

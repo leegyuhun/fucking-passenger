@@ -77,7 +77,7 @@ up, throw sends it, hit breaks a bottle, both orientations, PC clicks), then the
   broadest-signal rule counts thrown passengers, so ROADMAP now says S2 (passengers do not exist yet).
 
 ## 확인한 것 / Checked
-- `npm run check`: typecheck, 114 unit tests (new: `interact`, `objects`, `physics` — the Rapier world in Node), 13
+- `npm run check`: typecheck, 115 unit tests (new: `interact`, `objects`, `physics` — the Rapier world in Node), 13
   tool tests, dependency checks (34 modules, 11 tables), data checks, build — all pass.
 - `npm run test:browser`: 34 checks pass (27 S0 + 7 S1): something to grab at the start (pillow); the grab button picks
   it up and reads 던지기; the second press throws it 6.8 m up the aisle; 때리기 breaks the bottle beside the aisle into 6
@@ -94,7 +94,17 @@ up, throw sends it, hit breaks a bottle, both orientations, PC clicks), then the
   in 3rd person the throw started in front of the heading but flew along the camera (the character now faces the aim
   while holding).
 - Bundle: 1.35 MB gzip (S0 0.5 MB; Rapier 0.21 would have been 2.17 MB).
-- Play check on a phone ("던지는 손맛"): **pending** (the user's words go here verbatim).
+- Play check on a phone, round 1 (2026-12-14): "궤적대로 안날아가고 엄한데로 날아가네".
+  - Cause (measured in Node over 252 throws: 6 types × both views × 7 directions × 3 pitches): straight up the aisle
+    the flight matched the arc within 0.2–0.4 m, but any throw across the seats went off: the arc was the path of the
+    object's centre, while the object itself (up to 0.5 m long and tumbling) clipped the tops of the seat backs (1.15 m)
+    and bounced away; 80 of 252 throws left the arc by more than 0.5 m.
+  - Fix: the arc keeps the object's largest half extent (`reachRadius`, `src/sim/objects.ts`) from seats, walls, floor
+    and ceiling, so it ends where the thing itself hits → 0 of 252 off by more than 0.5 m, mean worst 0.06 m. Tried and
+    dropped: raising the hold point (worse: 12/252 with the size margin), less spin (no gain).
+  - Regression test `tests/unit/physics.test.ts` ("a throw follows the arc shown…", 180 throws); it fails without the
+    margin.
+- Play check round 2: **pending** (the user's words go here verbatim).
 
 ## 남은 문제 / Open
 - Phone play check of grabbing, throwing and hitting in both views (S1 gate); camera shoulder/pitch numbers are part of

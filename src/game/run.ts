@@ -8,7 +8,7 @@ import { moveAxes, newInput, takeLook, takePress } from '../sim/input';
 import { controlLayout, type ControlLayout, type Insets } from '../sim/layout';
 import { newBody, stepBody, wishFromInput } from '../sim/movement';
 import { hitDeltaV, hitImpulse, hitImpulseScale, holdPoint, pickTarget, swing, throwArc, throwPitch, throwVelocity } from '../sim/interact';
-import { placeObjects } from '../sim/objects';
+import { placeObjects, reachRadius } from '../sim/objects';
 import { initPhysics, PhysicsWorld } from '../physics/world';
 import { nextOption, nextQuality } from '../sim/quality';
 import { cabinConfig } from '../data/cabin';
@@ -110,6 +110,7 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
 
   let frame = 0, avatarAlpha = 1, fadedCount = 0;
   const cam = scene.camera, avatar = scene.avatar;
+  const arcMargin = placed.map((o) => reachRadius(o.type));
   const usable = new Uint8Array(world.count), arc = new Float32Array(ic.throw.arcPoints * 3);
   const hold = { x: 0, y: 0, z: 0 }, vel = { x: 0, y: 0, z: 0 }, impulse = { x: 0, y: 0, z: 0 }, eye = { x: 0, y: 0, z: 0 }, focus = { x: 0, y: 0, z: 0 };
   let time = 0, target = -1, arcCount = 0, hitCooldown = 0, punchT = Infinity, throwT = Infinity, holding = false;
@@ -201,7 +202,7 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
       holdPoint(first, body.x, body.y, body.z, body.heading, eye, pose.yaw, pose.pitch, ic, cabin.solids, hold);
       world.setHold(hold.x, hold.y, hold.z, first ? pose.yaw : body.heading);
       throwVelocity(aimYaw, aimPitch, world.types[world.held].weight, ic, vel);
-      arcCount = throwArc(hold.x, hold.y, hold.z, vel, physicsConfig.gravity, cabin.height, cabin.solids, ic, arc);
+      arcCount = throwArc(hold.x, hold.y, hold.z, vel, physicsConfig.gravity, cabin.height, cabin.solids, ic, arc, arcMargin[world.held]);
       target = -1;
     } else {
       arcCount = 0;

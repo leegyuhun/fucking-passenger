@@ -3,13 +3,14 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { initPhysics, PhysicsWorld, BROKEN, HELD, RESTING } from '../../src/physics/world';
 import { buildCabin } from '../../src/sim/cabin';
-import { placeObjects, type PlacedObject } from '../../src/sim/objects';
-import { hitDeltaV, hitImpulse, hitImpulseScale, throwPitch, throwVelocity } from '../../src/sim/interact';
+import { placeObjects, reachRadius, type PlacedObject } from '../../src/sim/objects';
+import { hitDeltaV, hitImpulse, hitImpulseScale, holdPoint, throwArc, throwPitch, throwVelocity } from '../../src/sim/interact';
 import { cabinConfig } from '../../src/data/cabin';
 import { objectsConfig } from '../../src/data/objects';
 import { interactionConfig as icfg } from '../../src/data/interaction';
 import { physicsConfig as pcfg } from '../../src/data/physics';
 import { movementConfig } from '../../src/data/movement';
+import { cameraConfig } from '../../src/data/camera';
 
 const cabin = buildCabin(cabinConfig);
 const placed = placeObjects(cabin, cabinConfig, objectsConfig);
@@ -113,5 +114,25 @@ describe('physics world', () => {
     w.advance(1 / 60);
     expect(w.broken).toBe(5); expect(w.activePieces()).toBeLessThanOrEqual(10);
     w.dispose();
+  });
+  it('a throw follows the arc shown while holding, until the arc ends (every type, both views, many directions)', () => {
+    // Play check 2026-12-14: "궤적대로 안날아가고 엄한데로 날아가네" — the arc was a point; the thing clipped seat backs.
+    const off: string[] = [];
+    for (const type of Object.values(objectsConfig.types)) for (const first of [false, true]) for (const yawDeg of [0, 30, 60, 90, -45]) for (const pitch of [-0.2, 0, 0.3]) {
+      const bz = 6.9, yaw = yawDeg * Math.PI / 180, w = world([{ id: 0, type, x: 0, y: 0.3, z: bz - 0.5, yaw: 0 }]);
+      w.setPlayer(0, 0, bz); run(w, 0.15); w.grab(0);
+      const hold = holdPoint(first, 0, 0, bz, yaw, { x: 0, y: cameraConfig.firstPerson.eyeHeight, z: bz }, yaw, pitch, icfg, cabin.solids, v());
+      for (let i = 0; i < 20; i++) { w.setPlayer(0, 0, bz); w.setHold(hold.x, hold.y, hold.z, yaw); w.advance(1 / 60); }
+      const vel = throwVelocity(yaw, throwPitch(pitch, icfg), type.weight, icfg, v()), arc = new Float32Array(icfg.throw.arcPoints * 3);
+      const n = throwArc(hold.x, hold.y, hold.z, vel, pcfg.gravity, cabin.height, cabin.solids, icfg, arc, reachRadius(type));
+      w.throwHeld(vel, icfg.throw.spin, icfg.throw.ignorePlayerSeconds);
+      for (let k = 0; k < n - 1; k++) {
+        w.advance(icfg.throw.arcStepSeconds);
+        const d = Math.hypot(w.pos[0] - arc[k * 3], w.pos[1] - arc[k * 3 + 1], w.pos[2] - arc[k * 3 + 2]);
+        if (d > 0.3) { off.push(`${type.id} ${first ? '1p' : '3p'} ${yawDeg}° pitch ${pitch}: ${d.toFixed(2)} m at point ${k}`); break; }
+      }
+      w.dispose();
+    }
+    expect(off).toEqual([]);
   });
 });
