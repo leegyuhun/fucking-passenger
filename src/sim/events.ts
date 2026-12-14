@@ -9,7 +9,8 @@ export interface EventsConfig {
   bannerSeconds: number;
   events: Record<BigEvent, BigEventSpec> & { separation: { breaches: number; tilts: number }; stampede: { animals: number; speed: number } };
   landingSites: string[];
-  slide: { length: number; height: number; color: string; knockSpeed: number };
+  /** The slide: size, colour, how hard it knocks people over, how long it stays blown up (s). */
+  slide: { length: number; height: number; color: string; knockSpeed: number; seconds: number };
   engineFire: { turbulence: number; announcement: string; glow: string };
 }
 

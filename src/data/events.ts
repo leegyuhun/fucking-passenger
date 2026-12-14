@@ -17,14 +17,14 @@ export function validateEvents(v: unknown): EventsConfig {
     if (spec.ends && spec.seconds <= 0) throw new DataError(`${l}.seconds: an ending needs time for its cinematic`);
     events[id] = spec;
   }
-  const sl = `${L}.slide`, s = obj(o.slide, sl, ['length', 'height', 'color', 'knockSpeed']);
+  const sl = `${L}.slide`, s = obj(o.slide, sl, ['length', 'height', 'color', 'knockSpeed', 'seconds']);
   const fl = `${L}.engineFire`, f = obj(o.engineFire, fl, ['turbulence', 'announcement', 'glow']);
   const c = (x: Record<string, unknown>, k: string, l: string) => { const v2 = str(x, k, l); if (!COLOR.test(v2)) throw new DataError(`${l}.${k}: expected #rrggbb (lower case)`); return v2; };
   return {
     bannerSeconds: num(o, 'bannerSeconds', L, 0.5, 10),
     events: events as unknown as EventsConfig['events'],
     landingSites: arr(o, 'landingSites', L, 1).map((x, i) => { if (typeof x !== 'string' || !x) throw new DataError(`${L}.landingSites[${i}]: expected text`); return x; }),
-    slide: { length: num(s, 'length', sl, 0.5, 5), height: num(s, 'height', sl, 0.3, 2.4), color: c(s, 'color', sl), knockSpeed: num(s, 'knockSpeed', sl, 0, 20) },
+    slide: { length: num(s, 'length', sl, 0.5, 5), height: num(s, 'height', sl, 0.3, 2.4), color: c(s, 'color', sl), knockSpeed: num(s, 'knockSpeed', sl, 0, 20), seconds: num(s, 'seconds', sl, 1, 120) },
     engineFire: { turbulence: num(f, 'turbulence', fl, 0, 1), announcement: str(f, 'announcement', fl), glow: c(f, 'glow', fl) },
   };
 }

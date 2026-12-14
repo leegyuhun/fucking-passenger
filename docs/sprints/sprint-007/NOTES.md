@@ -54,3 +54,12 @@ Done when (ROADMAP): every round feels different. No play check in this Sprint.
   that need systems not built yet (curtains, duty-free cart, toilets backing up, disguise): later Sprints.
 - The emergency landing and separation cinematics are the plane shaking under a banner; a real outside view is S8+
   polish.
+
+## 리뷰 후 수정 / After review
+`/code-review` (medium) on the S7 commit found two problems, both fixed:
+- When an ending event's seconds ran out, the highlights started at the top of a frame and the rest of that frame's
+  play code undid the replay's set-up (1st-person arms on the replay camera, the player's head hidden): the switch to
+  the highlights now happens at the end of the frame.
+- The slide blocked the aisle for the rest of the round, so the player could no longer reach the hold (parachute, pet
+  cages): it stays blown up for `slide.seconds` (new key, 12 s), then sags away.
+- A throwaway probe script had been committed by mistake: removed, and `tests/browser/_*.tmp.mjs` is now git-ignored.

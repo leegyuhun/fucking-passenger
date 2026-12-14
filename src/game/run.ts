@@ -417,6 +417,7 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
     scoreHud.setTime(round.left(), round.left() <= roundConfig.warnSeconds);
     const end = ending.phase === 'play' ? round.step(dt, gauge.full()) : null;
     if (end) startEnding(end);
+    eventOver();
   });
 
   /** One incident scores (PRD 5): points × indirect × combo, a pop-up where it happened, a rising "뿅"; a chain deep
@@ -457,10 +458,13 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
     takePress(input, 'grab'); takePress(input, 'hit'); takePress(input, 'jump'); takePress(input, 'situation'); takePress(input, 'view');
     replay.pending = false;
     if (eventEnd === 'parachute') playerView.root.enabled = false;
-    if (ending.t >= eventsConfig.events[eventEnd!].seconds) {
-      playerView.root.enabled = true; hud.setSituation(null);
-      ending.phase = 'highlights'; ending.slots = picker.order(); ending.next = 0; nextHighlight();
-    }
+  }
+  /** At the end of a frame (after the play code, which would undo the replay's set-up): the event is over, the
+   *  highlights start. */
+  function eventOver(): void {
+    if (ending.phase !== 'event' || ending.t < eventsConfig.events[eventEnd!].seconds) return;
+    playerView.root.enabled = true; hud.setSituation(null);
+    ending.phase = 'highlights'; ending.slots = picker.order(); ending.next = 0; nextHighlight();
   }
   function endingFrame(dt: number): void {
     ending.t += dt;
@@ -553,7 +557,13 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
       const ang = rng.next() * Math.PI * 2, sp = eventsConfig.events.stampede.speed * (bigEvents.fired.has('stampede') ? 1 : ANIMAL_CALM_SHARE);
       world.run(a, Math.cos(ang) * sp * ANIMAL_SIDEWAYS_SHARE, Math.sin(ang) * sp, ANIMAL_LAUNCH_SECONDS, 2);
     }
-    if (slide.on) { slide.t += dt; planeView.setSlide(slide.x, slide.z, slide.t / SLIDE_INFLATE_SECONDS, eventsConfig.slide.length, eventsConfig.slide.height, eventsConfig.slide.color); }
+    // The slide blows up, blocks the aisle for a while, then sags away (the way back is open again).
+    if (slide.on) {
+      slide.t += dt;
+      const s = eventsConfig.slide, k = Math.min(slide.t / SLIDE_INFLATE_SECONDS, (s.seconds - slide.t) / SLIDE_INFLATE_SECONDS);
+      planeView.setSlide(slide.x, slide.z, k, s.length, s.height, s.color);
+      if (k < 0) { slide.on = false; moveSolids = cabin.solids; }
+    }
     planeView.setFire(fireOn, time);
     const built = bigEvents.watch(breachCount, tiltCount, cagesOpened, cages.length);
     if (built) fireEvent(built, body.x, body.y + EVENT_Y, body.z);

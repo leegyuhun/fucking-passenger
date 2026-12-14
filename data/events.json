@@ -10,6 +10,6 @@
     "parachute": { "name": "낙하산 탈출", "bonus": 4000, "ends": true, "seconds": 2.5 }
   },
   "landingSites": ["들판", "바다", "고속도로"],
-  "slide": { "length": 2.2, "height": 1.25, "color": "#ffd23f", "knockSpeed": 6 },
+  "slide": { "length": 2.2, "height": 1.25, "color": "#ffd23f", "knockSpeed": 6, "seconds": 12 },
   "engineFire": { "turbulence": 0.9, "announcement": "기장입니다… 엔진에서 불꽃쇼가 열렸습니다. 회항합니다!", "glow": "#ff7b00" }
 }
