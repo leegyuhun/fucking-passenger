@@ -4,12 +4,17 @@ import { validateCabin } from '../../src/data/cabin';
 import { validateCamera } from '../../src/data/camera';
 import { validateControls } from '../../src/data/controls';
 import { validateInput } from '../../src/data/input';
+import { validateInteraction } from '../../src/data/interaction';
 import { validateMovement } from '../../src/data/movement';
+import { validateObjects } from '../../src/data/objects';
+import { validatePhysics } from '../../src/data/physics';
 import { validateQuality } from '../../src/data/quality';
+import { validateTags } from '../../src/data/tags';
 import { validateTutorial } from '../../src/data/tutorial';
 
 const VALIDATORS: Record<string, (v: unknown) => unknown> = {
-  cabin: validateCabin, camera: validateCamera, controls: validateControls, input: validateInput, movement: validateMovement, quality: validateQuality, tutorial: validateTutorial,
+  cabin: validateCabin, camera: validateCamera, controls: validateControls, input: validateInput, interaction: validateInteraction, movement: validateMovement,
+  objects: validateObjects, physics: validatePhysics, quality: validateQuality, tags: validateTags, tutorial: validateTutorial,
 };
 const RAW = import.meta.glob('../../data/*.json', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;
 const TABLES = Object.fromEntries(Object.entries(RAW).map(([path, text]) => [path.slice(path.lastIndexOf('/') + 1, -5), text]));
@@ -41,5 +46,12 @@ describe('data tables', () => {
     expect(() => validateCamera(cam)).toThrow(/fovDefault/);
     const q = read('quality'); q.default = 'ultra';
     expect(() => validateQuality(q)).toThrow(/default/);
+    const q2 = read('quality'); q2.levels.high.debrisMax = read('physics').piecePool + 1;
+    expect(() => validateQuality(q2)).toThrow(/debrisMax/);
+    const it = read('interaction'); it.throw.speed.heavy = 20;
+    expect(() => validateInteraction(it)).toThrow(/light >= normal >= heavy/);
+    const t = read('tags'); t.tags.push({ id: 'loose', name: '중복' });
+    expect(() => validateTags(t)).toThrow(/duplicate/);
+    expect(() => validatePhysics({ ...read('physics'), stepHz: 10 })).toThrow(/stepHz/);
   });
 });

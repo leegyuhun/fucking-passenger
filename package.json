@@ -20,6 +20,7 @@
     "test:browser": "npm run build && node tests/browser/smoke.mjs"
   },
   "dependencies": {
+    "@dimforge/rapier3d-compat": "0.19.3",
     "playcanvas": "2.19.5"
   },
   "devDependencies": {

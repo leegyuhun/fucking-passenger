@@ -2,8 +2,8 @@
   "status": "PROVISIONAL",
   "default": "mid",
   "levels": {
-    "low": { "pixelRatio": 1, "shadows": false },
-    "mid": { "pixelRatio": 1.5, "shadows": false },
-    "high": { "pixelRatio": 2, "shadows": true }
+    "low": { "pixelRatio": 1, "shadows": false, "debrisSeconds": 3, "debrisMax": 20 },
+    "mid": { "pixelRatio": 1.5, "shadows": false, "debrisSeconds": 5, "debrisMax": 40 },
+    "high": { "pixelRatio": 2, "shadows": true, "debrisSeconds": 8, "debrisMax": 64 }
   }
 }

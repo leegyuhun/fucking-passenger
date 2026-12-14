@@ -6,13 +6,14 @@ import type { ControlLayout, ButtonId, Rect } from '../sim/layout';
 import type { ViewMode } from '../sim/camera';
 
 export const HUD_TEXT = Object.freeze({
-  situation: '상황', situationIdle: '주변에 없음', grab: '잡기', hit: '때리기', jump: '점프',
+  situation: '상황', situationIdle: '주변에 없음', grab: '잡기', throw: '던지기', hit: '때리기', jump: '점프',
+  nothingToGrab: '손 닿는 곳에 잡을 게 없어요',
   view: (m: ViewMode) => (m === 'first' ? '1인칭' : '3인칭'),
   viewAria: (m: ViewMode) => `시점 전환 (지금 ${m === 'first' ? '1인칭' : '3인칭'})`,
   later: (what: string) => `${what} — 다음 스프린트에서 들어옵니다`,
   hint: '왼쪽 아래를 누른 채 끌어서 이동 · 위쪽을 끌어서 둘러보기',
   hintLandscape: '왼쪽을 끌어서 이동 · 오른쪽을 끌어서 둘러보기',
-  hintPc: 'WASD 이동 · 화면 클릭 후 마우스로 둘러보기 · V 시점 전환',
+  hintPc: 'WASD 이동 · 화면 클릭 후 마우스로 둘러보기 · 우클릭 잡기/던지기 · 좌클릭 때리기 · V 시점 전환',
 });
 
 const ACTION_OF: Partial<Record<ButtonId, Action>> = { situation: 'situation', grab: 'grab', hit: 'hit', jump: 'jump', view: 'view' };
@@ -20,6 +21,8 @@ const ACTION_OF: Partial<Record<ButtonId, Action>> = { situation: 'situation', g
 export interface Hud {
   layout(l: ControlLayout): void;
   setView(m: ViewMode): void;
+  /** The grab button reads 던지기 while something is held. */
+  setHolding(on: boolean): void;
   showStick(on: boolean, ax: number, ay: number, kx: number, ky: number): void;
   toast(text: string): void;
   hideHint(): void;
@@ -39,7 +42,7 @@ export function installHud(doc: Document, input: InputState, pc: boolean): Hud {
   };
   const sit = mk('situation', '', 'big');
   const sitLabel = el('strong', '', '', HUD_TEXT.situation), sitSub = el('span', '', 'sub', HUD_TEXT.situationIdle); sit.append(sitLabel, sitSub);
-  mk('grab', HUD_TEXT.grab, ''); mk('hit', HUD_TEXT.hit, ''); mk('jump', HUD_TEXT.jump, '');
+  const grab = mk('grab', HUD_TEXT.grab, ''); mk('hit', HUD_TEXT.hit, ''); mk('jump', HUD_TEXT.jump, '');
   const view = mk('view', '', 'top');
   const base = el('div', 'stick'), knob = el('div', '', 'stick-knob'); base.append(knob); base.hidden = true;
   const toastEl = el('p', 'toast'); toastEl.hidden = true;
@@ -59,6 +62,7 @@ export function installHud(doc: Document, input: InputState, pc: boolean): Hud {
       if (menu) { const s = l.buttons.settings; menu.style.top = `${s.y + s.h + 8}px`; menu.style.right = `${l.width - s.x - s.w}px`; }
       if (!pc) hint.textContent = l.orientation === 'portrait' ? HUD_TEXT.hint : HUD_TEXT.hintLandscape;
     },
+    setHolding(on) { grab.textContent = on ? HUD_TEXT.throw : HUD_TEXT.grab; grab.classList.toggle('holding', on); },
     setView(m) { view.textContent = HUD_TEXT.view(m); view.setAttribute('aria-label', HUD_TEXT.viewAria(m)); view.dataset.mode = m; },
     showStick(on, ax, ay, kx, ky) {
       base.hidden = !on;

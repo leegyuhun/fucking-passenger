@@ -68,6 +68,12 @@ describe('poses', () => {
     expect(p.y).toBeGreaterThan(b.y + cfg.thirdPerson.pivotHeight);
     expect(p.y).toBeLessThan(cabin.height);
   });
+  it('over the shoulder: the camera sits to the right of the player; a wall on that side shortens the offset', () => {
+    const b = newBody(0, mid, 0), p = thirdPersonPose(b, newLook(0), 'portrait', cfg, cabin.cameraBlockers, newPose());
+    expect(p.x).toBeCloseTo(cfg.thirdPerson.portrait.shoulder); // facing -z, right is +x
+    const nearWall = newBody(cabin.halfWidth - 0.3, mid, 0), q = thirdPersonPose(nearWall, newLook(0), 'portrait', cfg, cabin.cameraBlockers, newPose());
+    expect(q.x).toBeLessThanOrEqual(cabin.halfWidth - cfg.thirdPerson.wallMargin + 1e-6);
+  });
   it('portrait looks down more than landscape', () => {
     const b = newBody(0, mid, 0);
     const port = thirdPersonPose(b, newLook(0), 'portrait', cfg, cabin.cameraBlockers, newPose());
@@ -118,6 +124,16 @@ describe('see-through (PRD 6.1: parts hiding the player turn translucent)', () =
     const out = new Uint8Array(cabin.parts.length).fill(1);
     markOccluders(p, b, cfg, cabin.faders, out);
     expect(out.every((v) => v === 0)).toBe(true);
+  });
+  it('a seat back hiding the grab target is marked too', () => {
+    // Player in the aisle behind row 4, target on the aisle seat cushion of row 3: row 3's seat back is in the way.
+    const b = newBody(0, cabin.rowZ[4] + 0.3, 0), p = thirdPersonPose(b, newLook(0), 'portrait', cfg, cabin.cameraBlockers, newPose());
+    const focus = { x: -0.7, y: 0.6, z: cabin.rowZ[3] + 0.24 };
+    const without = new Uint8Array(cabin.parts.length), withFocus = new Uint8Array(cabin.parts.length);
+    markOccluders(p, b, cfg, cabin.faders, without);
+    markOccluders(p, b, cfg, cabin.faders, withFocus, focus);
+    const added = cabin.parts.filter((q) => withFocus[q.id] === 1 && without[q.id] === 0);
+    expect(added.some((q) => q.kind === 'seatBack')).toBe(true);
   });
   it('fading moves toward the target over fadeSeconds and stops there', () => {
     let a = 1;

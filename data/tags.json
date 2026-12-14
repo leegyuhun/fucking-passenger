@@ -1,0 +1,9 @@
+{
+  "status": "PROVISIONAL",
+  "tags": [
+    { "id": "loose", "name": "고정 안 됨" },
+    { "id": "breakable", "name": "깨짐" },
+    { "id": "heavy", "name": "무거움" },
+    { "id": "light", "name": "가벼움" }
+  ]
+}

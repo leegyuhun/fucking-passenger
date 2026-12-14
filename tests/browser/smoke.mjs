@@ -1,13 +1,13 @@
 // Browser smoke check of the built game (npm run test:browser builds first). Headless Chromium with SwiftShader and
 // emulated touch: it is a functional check, not device or performance evidence. Screenshots go to
-// docs/sprints/sprint-000/evidence/ (git-ignored).
+// docs/sprints/sprint-001/evidence/ (git-ignored).
 import { chromium } from '@playwright/test';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { preview } from 'vite';
 
-const evidence = resolve(process.env.FP_EVIDENCE || 'docs/sprints/sprint-000/evidence');
+const evidence = resolve(process.env.FP_EVIDENCE || 'docs/sprints/sprint-001/evidence');
 await mkdir(evidence, { recursive: true });
 const server = await preview({ preview: { port: 0, host: '127.0.0.1' }, logLevel: 'silent' });
 const url = server.resolvedUrls.local[0];
@@ -115,6 +115,38 @@ try {
     check(s.save === 'restarted' && s.mode === 'third' && s.tutorial === 'move', 'restart: save erased, orientation default again, guide from step 1', `${s.save}/${s.mode}/${s.tutorial}`);
     await ctx.close();
   }
+  // ── S1: grab, throw, hit (portrait, 3rd person, fresh profile) ──
+  {
+    const { ctx, page, snap } = await open({ width: 390, height: 844 }, true);
+    await sleep(800);
+    let s = await snap();
+    check(s.objects.count > 10 && s.objects.targetType !== '', 'objects placed; something to grab right at the start', `${s.objects.count} objects, target ${s.objects.targetType}`);
+    await page.screenshot({ path: `${evidence}/s1-start.png` });
+    const t0 = s.objects.target, o0 = await page.evaluate((i) => window.__fp.object(i), t0);
+    await tapButton(page, 'grab');
+    await page.waitForFunction(() => window.__fp.snapshot().objects.held >= 0, null, { timeout: 5000 }).catch(() => {});
+    s = await snap();
+    check(s.objects.held === t0 && await page.locator('#btn-grab').textContent() === '던지기', 'grab button picks up the marked thing; the button now says 던지기', `held ${s.objects.held}`);
+    await sleep(300); await page.screenshot({ path: `${evidence}/s1-holding-arc.png` });
+    await tapButton(page, 'grab');
+    await page.waitForFunction(() => window.__fp.snapshot().objects.thrown === 1, null, { timeout: 5000 }).catch(() => {});
+    await sleep(1500);
+    s = await snap(); const o1 = await page.evaluate((i) => window.__fp.object(i), t0);
+    check(s.objects.thrown === 1 && s.objects.held === -1 && Math.hypot(o1.x - o0.x, o1.z - o0.z) > 2, 'second press throws it up the aisle', `flew ${Math.hypot(o1.x - o0.x, o1.z - o0.z).toFixed(2)} m`);
+    await page.screenshot({ path: `${evidence}/s1-thrown.png` });
+    await tapButton(page, 'hit');
+    await page.waitForFunction(() => window.__fp.snapshot().objects.broken > 0, null, { timeout: 5000 }).catch(() => {});
+    s = await snap();
+    check(s.objects.broken === 1 && s.objects.pieces > 2, 'hit breaks the breakable next to the aisle into pieces', `broken ${s.objects.broken}, pieces ${s.objects.pieces}`);
+    await sleep(150); await page.screenshot({ path: `${evidence}/s1-broken.png` });
+    await tapButton(page, 'grab');
+    await page.waitForFunction(() => window.__fp.snapshot().objects.held >= 0, null, { timeout: 3000 }).catch(() => {});
+    await page.setViewportSize({ width: 844, height: 390 }); await sleep(600);
+    s = await snap();
+    check(inside(s.layout) && s.orientation === 'landscape', 'rotating while holding keeps the game and every button on screen', `held ${s.objects.held}`);
+    await page.screenshot({ path: `${evidence}/s1-landscape-holding.png` });
+    await ctx.close();
+  }
   // ── Landscape phone, first start ──
   {
     const { ctx, page, snap } = await open({ width: 844, height: 390 }, true);
@@ -127,6 +159,12 @@ try {
   // ── Desktop keyboard ──
   {
     const { ctx, page, snap } = await open({ width: 1280, height: 720 }, false);
+    await page.mouse.click(640, 360, { button: 'right' });
+    const grabbed = await page.waitForFunction(() => window.__fp.snapshot().objects.held >= 0, null, { timeout: 5000 }).then(() => true, () => false);
+    check(grabbed, 'right click grabs');
+    await page.mouse.click(640, 360, { button: 'right' });
+    const threw = await page.waitForFunction(() => window.__fp.snapshot().objects.thrown === 1, null, { timeout: 5000 }).then(() => true, () => false);
+    check(threw, 'right click again throws');
     let s = await snap(); const z0 = s.z;
     await page.keyboard.down('KeyW'); await sleep(800);
     s = await snap();

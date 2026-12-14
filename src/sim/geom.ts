@@ -68,3 +68,43 @@ export function pushCircleOut(p: { x: number; z: number }, r: number, b: Box): b
   if (m === left) p.x = b.x0 - r; else if (m === right) p.x = b.x1 + r; else if (m === front) p.z = b.z0 - r; else p.z = b.z1 + r;
   return true;
 }
+
+/** Unit quaternion (x, y, z, w). */
+export interface Quat { x: number; y: number; z: number; w: number }
+
+/** Rotates (vx, vy, vz) by q. */
+export function rotateVec(q: Quat, vx: number, vy: number, vz: number, out: Vec3): Vec3 {
+  // t = 2 * cross(q.xyz, v); v' = v + w * t + cross(q.xyz, t)
+  const tx = 2 * (q.y * vz - q.z * vy), ty = 2 * (q.z * vx - q.x * vz), tz = 2 * (q.x * vy - q.y * vx);
+  out.x = vx + q.w * tx + (q.y * tz - q.z * ty);
+  out.y = vy + q.w * ty + (q.z * tx - q.x * tz);
+  out.z = vz + q.w * tz + (q.x * ty - q.y * tx);
+  return out;
+}
+
+/** a * b (apply b, then a). */
+export function mulQuat(a: Quat, b: Quat, out: Quat): Quat {
+  const x = a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y;
+  const y = a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x;
+  const z = a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w;
+  const w = a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z;
+  out.x = x; out.y = y; out.z = z; out.w = w;
+  return out;
+}
+
+/** Quaternion from Euler angles in degrees, same order as an engine entity's setEulerAngles (x, then y, then z). */
+export function quatFromEulerDeg(xd: number, yd: number, zd: number, out: Quat): Quat {
+  const h = Math.PI / 360, ex = xd * h, ey = yd * h, ez = zd * h;
+  const sx = Math.sin(ex), cx = Math.cos(ex), sy = Math.sin(ey), cy = Math.cos(ey), sz = Math.sin(ez), cz = Math.cos(ez);
+  out.x = sx * cy * cz - cx * sy * sz;
+  out.y = cx * sy * cz + sx * cy * sz;
+  out.z = cx * cy * sz - sx * sy * cz;
+  out.w = cx * cy * cz + sx * sy * sz;
+  return out;
+}
+
+/** Rotation about the vertical axis by yaw radians (same convention as `forward`). */
+export function quatFromYaw(yaw: number, out: Quat): Quat {
+  out.x = 0; out.y = Math.sin(yaw / 2); out.z = 0; out.w = Math.cos(yaw / 2);
+  return out;
+}

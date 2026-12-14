@@ -1,0 +1,128 @@
+{
+  "status": "PROVISIONAL",
+  "types": {
+    "suitcase": {
+      "name": "기내용 캐리어", "tags": ["loose", "heavy"], "mass": 7,
+      "collider": { "shape": "box", "size": [0.38, 0.5, 0.24] },
+      "parts": [
+        { "shape": "box", "size": [0.38, 0.5, 0.24], "at": [0, 0, 0], "color": "#e63946" },
+        { "shape": "box", "size": [0.39, 0.06, 0.25], "at": [0, 0.06, 0], "color": "#ffd166" },
+        { "shape": "box", "size": [0.03, 0.14, 0.03], "at": [-0.1, 0.32, 0.06], "color": "#3d405b" },
+        { "shape": "box", "size": [0.03, 0.14, 0.03], "at": [0.1, 0.32, 0.06], "color": "#3d405b" },
+        { "shape": "box", "size": [0.24, 0.04, 0.05], "at": [0, 0.39, 0.06], "color": "#3d405b" },
+        { "shape": "sphere", "size": [0.07, 0.07, 0.07], "at": [-0.14, -0.25, 0.08], "color": "#22223b" },
+        { "shape": "sphere", "size": [0.07, 0.07, 0.07], "at": [0.14, -0.25, 0.08], "color": "#22223b" }
+      ],
+      "break": null
+    },
+    "backpack": {
+      "name": "배낭", "tags": ["loose"], "mass": 2.5,
+      "collider": { "shape": "box", "size": [0.32, 0.4, 0.2] },
+      "parts": [
+        { "shape": "box", "size": [0.32, 0.4, 0.2], "at": [0, 0, 0], "color": "#2a9d8f" },
+        { "shape": "box", "size": [0.33, 0.1, 0.21], "at": [0, 0.17, 0], "color": "#1f7a70" },
+        { "shape": "box", "size": [0.24, 0.16, 0.07], "at": [0, -0.08, -0.12], "color": "#f4a261" },
+        { "shape": "box", "size": [0.05, 0.34, 0.03], "at": [-0.09, 0, 0.115], "color": "#264653" },
+        { "shape": "box", "size": [0.05, 0.34, 0.03], "at": [0.09, 0, 0.115], "color": "#264653" }
+      ],
+      "break": null
+    },
+    "pillow": {
+      "name": "베개", "tags": ["loose", "light"], "mass": 0.35,
+      "collider": { "shape": "box", "size": [0.42, 0.12, 0.3] },
+      "parts": [
+        { "shape": "sphere", "size": [0.46, 0.15, 0.33], "at": [0, 0, 0], "color": "#cdeefd" },
+        { "shape": "box", "size": [0.06, 0.15, 0.32], "at": [0, 0, 0], "color": "#4895ef" }
+      ],
+      "break": null
+    },
+    "bottle": {
+      "name": "면세 술병", "tags": ["loose", "breakable"], "mass": 0.9,
+      "collider": { "shape": "cylinder", "size": [0.13, 0.36, 0.13] },
+      "parts": [
+        { "shape": "cylinder", "size": [0.13, 0.24, 0.13], "at": [0, -0.06, 0], "color": "#2dc653" },
+        { "shape": "cylinder", "size": [0.135, 0.09, 0.135], "at": [0, -0.06, 0], "color": "#ffd166" },
+        { "shape": "cone", "size": [0.13, 0.06, 0.13], "at": [0, 0.09, 0], "color": "#2dc653" },
+        { "shape": "cylinder", "size": [0.05, 0.08, 0.05], "at": [0, 0.13, 0], "color": "#2dc653" },
+        { "shape": "cylinder", "size": [0.06, 0.04, 0.06], "at": [0, 0.17, 0], "color": "#e63946" }
+      ],
+      "break": {
+        "speed": 5,
+        "pieces": [
+          { "shape": "box", "size": [0.08, 0.12, 0.05], "at": [0.03, -0.1, 0.03], "rotDeg": [0, 20, 15], "color": "#2dc653" },
+          { "shape": "box", "size": [0.07, 0.1, 0.05], "at": [-0.03, -0.12, -0.02], "rotDeg": [10, -30, 0], "color": "#2dc653" },
+          { "shape": "box", "size": [0.06, 0.09, 0.05], "at": [0, 0, 0.04], "rotDeg": [-15, 45, 10], "color": "#25a244" },
+          { "shape": "cylinder", "size": [0.05, 0.12, 0.05], "at": [0, 0.11, 0], "color": "#2dc653" },
+          { "shape": "cylinder", "size": [0.06, 0.04, 0.06], "at": [0, 0.17, 0], "color": "#e63946" },
+          { "shape": "box", "size": [0.1, 0.08, 0.02], "at": [0, -0.06, -0.06], "color": "#ffd166" }
+        ]
+      }
+    },
+    "tray": {
+      "name": "기내식 트레이", "tags": ["loose", "breakable", "light"], "mass": 0.6,
+      "collider": { "shape": "box", "size": [0.36, 0.07, 0.26] },
+      "parts": [
+        { "shape": "box", "size": [0.36, 0.025, 0.26], "at": [0, -0.022, 0], "color": "#577590" },
+        { "shape": "cylinder", "size": [0.16, 0.02, 0.16], "at": [-0.07, 0, 0], "color": "#ffffff" },
+        { "shape": "sphere", "size": [0.09, 0.05, 0.09], "at": [-0.07, 0.025, 0], "color": "#e9a23b" },
+        { "shape": "cylinder", "size": [0.06, 0.07, 0.06], "at": [0.11, 0.012, -0.06], "color": "#f8f9fa" },
+        { "shape": "box", "size": [0.07, 0.04, 0.06], "at": [0.11, 0, 0.07], "color": "#f72585" }
+      ],
+      "break": {
+        "speed": 5.5,
+        "pieces": [
+          { "shape": "box", "size": [0.18, 0.025, 0.26], "at": [-0.09, -0.022, 0], "color": "#577590" },
+          { "shape": "box", "size": [0.18, 0.025, 0.26], "at": [0.09, -0.022, 0], "color": "#577590" },
+          { "shape": "box", "size": [0.08, 0.02, 0.16], "at": [-0.11, 0, 0], "color": "#ffffff" },
+          { "shape": "box", "size": [0.08, 0.02, 0.16], "at": [-0.03, 0, 0], "color": "#ffffff" },
+          { "shape": "sphere", "size": [0.09, 0.05, 0.09], "at": [-0.07, 0.03, 0], "color": "#e9a23b" },
+          { "shape": "cylinder", "size": [0.06, 0.07, 0.06], "at": [0.11, 0.012, -0.06], "color": "#f8f9fa" },
+          { "shape": "box", "size": [0.07, 0.04, 0.06], "at": [0.11, 0, 0.07], "color": "#f72585" }
+        ]
+      }
+    },
+    "planeModel": {
+      "name": "기념품 비행기 모형", "tags": ["loose", "breakable", "light"], "mass": 0.4,
+      "collider": { "shape": "box", "size": [0.36, 0.12, 0.4] },
+      "parts": [
+        { "shape": "cylinder", "size": [0.07, 0.36, 0.07], "at": [0, 0, 0], "rotDeg": [90, 0, 0], "color": "#ffffff" },
+        { "shape": "cone", "size": [0.07, 0.06, 0.07], "at": [0, 0, -0.21], "rotDeg": [-90, 0, 0], "color": "#e63946" },
+        { "shape": "box", "size": [0.36, 0.015, 0.08], "at": [0, 0, 0], "color": "#4cc9f0" },
+        { "shape": "box", "size": [0.015, 0.08, 0.06], "at": [0, 0.05, 0.15], "color": "#e63946" },
+        { "shape": "box", "size": [0.14, 0.015, 0.04], "at": [0, 0, 0.16], "color": "#4cc9f0" }
+      ],
+      "break": {
+        "speed": 4.5,
+        "pieces": [
+          { "shape": "cylinder", "size": [0.07, 0.18, 0.07], "at": [0, 0, -0.09], "rotDeg": [90, 0, 0], "color": "#ffffff" },
+          { "shape": "cylinder", "size": [0.07, 0.18, 0.07], "at": [0, 0, 0.09], "rotDeg": [90, 0, 0], "color": "#ffffff" },
+          { "shape": "cone", "size": [0.07, 0.06, 0.07], "at": [0, 0, -0.21], "rotDeg": [-90, 0, 0], "color": "#e63946" },
+          { "shape": "box", "size": [0.18, 0.015, 0.08], "at": [-0.09, 0, 0], "color": "#4cc9f0" },
+          { "shape": "box", "size": [0.18, 0.015, 0.08], "at": [0.09, 0, 0], "color": "#4cc9f0" },
+          { "shape": "box", "size": [0.015, 0.08, 0.06], "at": [0, 0.05, 0.15], "color": "#e63946" },
+          { "shape": "box", "size": [0.14, 0.015, 0.04], "at": [0, 0, 0.16], "color": "#4cc9f0" }
+        ]
+      }
+    }
+  },
+  "placements": [
+    { "type": "pillow", "row": 6, "side": "right", "seat": 0, "spot": "aisle", "yawDeg": 20 },
+    { "type": "bottle", "row": 6, "side": "left", "seat": 0, "spot": "seat", "yawDeg": 0 },
+    { "type": "planeModel", "row": 6, "side": "right", "seat": 0, "spot": "seat", "yawDeg": 30 },
+    { "type": "backpack", "row": 7, "side": "left", "seat": 1, "spot": "seat", "yawDeg": -10 },
+    { "type": "tray", "row": 7, "side": "right", "seat": 1, "spot": "seat", "yawDeg": 0 },
+    { "type": "tray", "row": 5, "side": "left", "seat": 1, "spot": "seat", "yawDeg": 5 },
+    { "type": "backpack", "row": 5, "side": "right", "seat": 0, "spot": "floor", "yawDeg": 0 },
+    { "type": "suitcase", "row": 4, "side": "right", "seat": 0, "spot": "aisle", "yawDeg": 90 },
+    { "type": "bottle", "row": 4, "side": "right", "seat": 1, "spot": "seat", "yawDeg": 0 },
+    { "type": "pillow", "row": 4, "side": "left", "seat": 2, "spot": "seat", "yawDeg": -15 },
+    { "type": "tray", "row": 3, "side": "right", "seat": 0, "spot": "seat", "yawDeg": -5 },
+    { "type": "bottle", "row": 3, "side": "left", "seat": 0, "spot": "seat", "yawDeg": 0 },
+    { "type": "planeModel", "row": 2, "side": "left", "seat": 0, "spot": "seat", "yawDeg": -40 },
+    { "type": "suitcase", "row": 2, "side": "left", "seat": 0, "spot": "aisle", "yawDeg": 90 },
+    { "type": "bottle", "row": 1, "side": "left", "seat": 1, "spot": "seat", "yawDeg": 0 },
+    { "type": "backpack", "row": 1, "side": "right", "seat": 2, "spot": "seat", "yawDeg": 15 },
+    { "type": "pillow", "row": 0, "side": "right", "seat": 0, "spot": "seat", "yawDeg": 10 },
+    { "type": "bottle", "row": 0, "side": "right", "seat": 0, "spot": "aisle", "yawDeg": 0 }
+  ]
+}

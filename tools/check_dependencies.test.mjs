@@ -26,6 +26,12 @@ test('sim may not use nondeterministic globals', () => { assert.throws(withCopy(
 test('sim may not use browser globals', () => { assert.throws(withCopy((d) => append(d, 'src/sim/geom.ts', '\nexport const w = () => window.innerWidth;\n')), /sim must stay pure.*window/); });
 test('save may not import sim', () => { assert.throws(withCopy((d) => append(d, 'src/save/schema.ts', "\nimport { clamp } from '../sim/geom';\nexport const c = clamp;\n")), /save must not import sim/); });
 test('sim may not import game', () => { assert.throws(withCopy((d) => append(d, 'src/sim/geom.ts', "\nimport { HUD_TEXT } from '../game/hud';\nexport const h = HUD_TEXT;\n")), /sim must not import game/); });
+test('physics may not use browser globals', () => { assert.throws(withCopy((d) => append(d, 'src/physics/world.ts', '\nexport const w = () => window.innerWidth;\n')), /physics must stay free of browser globals.*window/); });
+test('physics may not import game or playcanvas', () => {
+  assert.throws(withCopy((d) => append(d, 'src/physics/world.ts', "\nimport { HUD_TEXT } from '../game/hud';\nexport const h = HUD_TEXT;\n")), /physics must not import game/);
+  assert.throws(withCopy((d) => append(d, 'src/physics/world.ts', "\nimport { Vec3 as V } from 'playcanvas';\nexport type X = V;\n")), /playcanvas is imported only by/);
+});
+test('the physics engine only through src/physics', () => { assert.throws(withCopy((d) => append(d, 'src/game/hud.ts', "\nimport R from '@dimforge/rapier3d-compat';\nexport const r = R;\n")), /imported only by src\/physics/); });
 test('JSON only through its own loader', () => { assert.throws(withCopy((d) => append(d, 'src/game/run.ts', "\nimport rawCabin from '../../data/cabin.json';\nexport const rc = rawCabin;\n")), /may be imported only by src\/data\/cabin\.ts/); });
 test('every data table needs a loader', () => { assert.throws(withCopy((d) => writeFileSync(join(d, 'data/verbs.json'), '{"status":"PROVISIONAL"}')), /data\/verbs\.json has no loader/); });
 test('circular imports are refused', () => {

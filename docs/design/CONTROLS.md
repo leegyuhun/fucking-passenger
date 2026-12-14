@@ -1,14 +1,14 @@
 # Controls and camera
 
-Current behaviour (S0) and the rules later Sprints keep. Numbers live in `data/input.json`, `data/camera.json`,
-`data/controls.json` and `data/movement.json`; the logic is pure (`src/sim/input.ts`, `src/sim/camera.ts`,
-`src/sim/layout.ts`, `src/sim/movement.ts`) and unit-tested.
+Current behaviour (S0, S1) and the rules later Sprints keep. Numbers live in `data/input.json`, `data/camera.json`,
+`data/controls.json`, `data/movement.json` and `data/interaction.json`; the logic is pure (`src/sim/input.ts`,
+`src/sim/camera.ts`, `src/sim/layout.ts`, `src/sim/movement.ts`, `src/sim/interact.ts`) and unit-tested.
 
 ## Views (PRD 6.1)
 
 | | 1st person | 3rd person |
 |---|---|---|
-| Camera | at the eyes (`firstPerson.eyeHeight`), looks where the player looks | behind and above the character on an orbit (`thirdPerson.<orientation>.distance`, `pitchDeg`), aimed a little above it (`lookLiftDeg`) so the character stands low on screen with the way ahead visible |
+| Camera | at the eyes (`firstPerson.eyeHeight`), looks where the player looks | behind and above the character on an orbit (`thirdPerson.<orientation>.distance`, `pitchDeg`), over the right shoulder (`shoulder`, S1: the big head no longer hides what is right in front), aimed a little above it (`lookLiftDeg`) so the character stands low on screen with the way ahead visible |
 | Body | head hidden; own arms (sleeves and hands) low in view; legs and torso visible when looking down | whole 2.5-head character |
 | Heading | the body faces the look direction | the body turns toward where it walks; after `followDelaySeconds` without a manual look, while moving, the camera swings behind it (`followRate`) |
 | FOV | player setting (`fovOptions`, default `fovDefault`) | fixed `thirdPerson.fovDeg` |
@@ -20,8 +20,8 @@ Current behaviour (S0) and the rules later Sprints keep. Numbers live in `data/i
 - **Walls (3rd person):** a line from the pivot (`pivotHeight` above the feet) to the wanted camera position is tested
   against the walls, bulkheads, floor and ceiling grown by `wallMargin`; the camera stops at the first hit, never closer
   than `minDistance`. Closer than `avatarFadeStart` the character fades, fully hidden at `avatarFadeEnd`.
-- **See-through (3rd person):** seats, seat backs and bins between the camera and the character's head or chest (or
-  containing the camera) fade to `fadeOpacity` over `fadeSeconds` and come back the same way. Which parts block and which
+- **See-through (3rd person):** seats, seat backs and bins between the camera and the character's head or chest, or
+  between the camera and the grab target / held object (S1), or containing the camera, fade to `fadeOpacity` over `fadeSeconds` and come back the same way. Which parts block and which
   fade is a flag per cabin part (`src/sim/cabin.ts`): structure blocks, furniture fades.
 
 ## Touch layout (PRD 6.2)
@@ -49,7 +49,7 @@ Portrait (one hand)                    Landscape (two hands)
   cluster.
 - **Buttons** act on press (pointerdown), never start the stick or a look drag, and work with several fingers at once.
   - 상황 (situation, the big one): label and action follow the most interesting target nearby (S3); S0 shows "주변에 없음".
-  - 잡기 (grab/throw, S1), 때리기 (hit, S1), 점프 (jump, now). Landscape gets 발차기 (kick) when kick exists.
+  - 잡기 / 던지기, 때리기, 점프: see [Grab, throw, hit](#grab-throw-hit-s1). Landscape gets 발차기 (kick) when kick exists.
   - Not built yet → a short toast says which Sprint brings it.
 - The guide card sits in the upper middle under the top buttons; it never covers the stick, the cluster or the character.
 
@@ -59,11 +59,30 @@ Portrait (one hand)                    Landscape (two hands)
 |---|---|
 | W A S D / arrows | move (camera-relative) |
 | mouse | look — click the game once to capture the pointer, Esc releases it; without capture, drag with the left button |
-| left click (captured) | hit |
-| right click (captured) | grab / throw |
+| left click (captured) | hit (the first click only captures the mouse) |
+| right click | grab / throw (also before the mouse is captured) |
 | E | situation action |
 | Space | jump |
 | V | switch 1st / 3rd person |
+
+## Grab, throw, hit (S1)
+
+- **Target:** the nearest loose thing within `grab.reach` of the chest (`chestHeight`) inside a horizontal cone
+  (`grab.coneDeg`) around where the player faces (1st person: the view; 3rd person: the character's heading); things
+  straight ahead win over things at the edge. A bobbing yellow arrow marks it (smaller when the camera is close).
+- **잡기 / right click:** picks the marked thing up. It is carried in front of the chest (3rd person) or in front of and
+  below the eye (1st person), pulled back toward the chest when it would sit inside a seat or wall. The button turns
+  orange and reads **던지기**; white dots show the throw arc (`throw.arcPoints`, stopping at the first thing it hits).
+- **던지기 (same button again):** throws along the view (yaw; pitch = look pitch + `throw.liftDeg`, clamped) at
+  `throw.speed.light / normal / heavy` by the object's tags, tumbling (`throw.spin`). In 3rd person the character turns
+  to the throw. The thrown thing passes through the player for `throw.ignorePlayerSeconds`. No hold or long press.
+- **때리기 / left click:** punches the best target within `hit.reach` / `hit.coneDeg` with `hit.impulse` (a little lift,
+  `hit.upFraction`); a breakable breaks when the punch changes its velocity by its break speed; light unbroken things
+  are not sent faster than `hit.maxSpeed`. Cooldown `hit.cooldownSeconds`. The right arm swings either way.
+- **Breaking:** any impact that changes a breakable's velocity by its `break.speed` in one physics step (apart from
+  gravity) breaks it: a punch, a throw into a wall or another object, a fall from high enough (a fall off a seat does
+  not). It is swapped for its pre-split pieces, which fly out and shrink away after the quality level's debris time.
+- **Walking into things** shoves them aside (a kinematic capsule follows the player); the player is not blocked by them.
 
 ## Never stuck
 

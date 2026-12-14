@@ -31,9 +31,12 @@ export function setOpacity(m: StandardMaterial, a: number): void {
   m.update();
 }
 
+/** arms: shoulder pivots, left then right. */
 export interface Avatar { root: Entity; head: Entity; arms: Entity[]; shirt: StandardMaterial; skin: StandardMaterial; /** Every material of the model (faded together). */ materials: StandardMaterial[] }
 export interface SceneHandles {
   camera: Entity; light: Entity; avatar: Avatar; fpArms: Entity;
+  /** 1st-person arm groups, left then right, at rest at the origin of fpArms (punch and hold move them). */
+  fpSides: Entity[];
   /** Per-part material for the parts that fade (null for the others), indexed by part id. */
   fadeMaterials: (StandardMaterial | null)[];
 }
@@ -45,7 +48,13 @@ function buildAvatar(root: Entity): Avatar {
   add(boxEntity('leg-l', pants, 0.17, 0.48, 0.2, true), -0.11, 0.24, 0);
   add(boxEntity('leg-r', pants, 0.17, 0.48, 0.2, true), 0.11, 0.24, 0);
   add(boxEntity('torso', shirt, 0.5, 0.52, 0.32, true), 0, 0.74, 0);
-  const arms = [add(boxEntity('arm-l', shirt, 0.13, 0.46, 0.15, true), -0.33, 0.76, 0), add(boxEntity('arm-r', shirt, 0.13, 0.46, 0.15, true), 0.33, 0.76, 0)];
+  // Arms hang from shoulder pivots so hit, hold and throw can swing them forward (rotation about x).
+  const arms = [-1, 1].map((side) => {
+    const pivot = add(new Entity(side < 0 ? 'shoulder-l' : 'shoulder-r'), side * 0.33, 0.99, 0);
+    const arm = boxEntity(side < 0 ? 'arm-l' : 'arm-r', shirt, 0.13, 0.46, 0.15, true); arm.setLocalPosition(0, -0.23, 0); pivot.addChild(arm);
+    const hand = boxEntity('hand', skin, 0.11, 0.1, 0.12, true); hand.setLocalPosition(0, -0.5, 0); pivot.addChild(hand);
+    return pivot;
+  });
   const head = new Entity('head'); head.addComponent('render', { type: 'sphere', material: skin, castShadows: true });
   head.setLocalScale(0.62, 0.6, 0.6); add(head, 0, 1.3, 0);
   // Face direction marker (nose) so the heading reads in 3rd person.
@@ -81,11 +90,13 @@ export function buildScene(app: Application, cabin: Cabin): SceneHandles {
   root.addChild(camera);
   const avatar = buildAvatar(root);
   // 1st-person arms: two sleeves low in the view, so the player sees their own body.
-  const fpArms = new Entity('fp-arms');
+  const fpArms = new Entity('fp-arms'), fpSides: Entity[] = [];
   for (const side of [-1, 1]) {
-    const sleeve = boxEntity('fp-sleeve', avatar.shirt, 0.07, 0.07, 0.26, false); sleeve.setLocalPosition(side * 0.24, -0.3, -0.34); sleeve.setLocalEulerAngles(14, -side * 10, 0); fpArms.addChild(sleeve);
-    const hand = boxEntity('fp-hand', avatar.skin, 0.07, 0.07, 0.07, false); hand.setLocalPosition(side * 0.22, -0.27, -0.49); fpArms.addChild(hand);
+    const g = new Entity(side < 0 ? 'fp-left' : 'fp-right');
+    const sleeve = boxEntity('fp-sleeve', avatar.shirt, 0.07, 0.07, 0.26, false); sleeve.setLocalPosition(side * 0.24, -0.3, -0.34); sleeve.setLocalEulerAngles(14, -side * 10, 0); g.addChild(sleeve);
+    const hand = boxEntity('fp-hand', avatar.skin, 0.07, 0.07, 0.07, false); hand.setLocalPosition(side * 0.22, -0.27, -0.49); g.addChild(hand);
+    fpArms.addChild(g); fpSides.push(g);
   }
   camera.addChild(fpArms);
-  return { camera, light, avatar, fpArms, fadeMaterials };
+  return { camera, light, avatar, fpArms, fpSides, fadeMaterials };
 }

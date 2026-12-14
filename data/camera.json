@@ -4,8 +4,8 @@
   "look": { "pitchMinDeg": -70, "pitchMaxDeg": 60 },
   "firstPerson": { "eyeHeight": 1.42, "eyeForward": 0.08, "fovOptions": [70, 80, 90], "fovDefault": 80 },
   "thirdPerson": {
-    "portrait": { "distance": 2.7, "pitchDeg": -16, "lookLiftDeg": 7 },
-    "landscape": { "distance": 2.3, "pitchDeg": -9, "lookLiftDeg": 4 },
+    "portrait": { "distance": 2.7, "pitchDeg": -19, "lookLiftDeg": 8, "shoulder": 0.42 },
+    "landscape": { "distance": 2.3, "pitchDeg": -12, "lookLiftDeg": 5, "shoulder": 0.38 },
     "fovDeg": 68,
     "pivotHeight": 1.3,
     "wallMargin": 0.18,

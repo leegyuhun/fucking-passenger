@@ -5,8 +5,8 @@ import { DataError, num, obj, oneOf, status, type Obj } from './check';
 const VIEWS = ['first', 'third'] as const;
 
 function shape(v: unknown, L: string): ThirdPersonShape {
-  const o = obj(v, L, ['distance', 'pitchDeg', 'lookLiftDeg']);
-  return { distance: num(o, 'distance', L, 0.5, 10), pitchDeg: num(o, 'pitchDeg', L, -80, 30), lookLiftDeg: num(o, 'lookLiftDeg', L, 0, 30) };
+  const o = obj(v, L, ['distance', 'pitchDeg', 'lookLiftDeg', 'shoulder']);
+  return { distance: num(o, 'distance', L, 0.5, 10), pitchDeg: num(o, 'pitchDeg', L, -80, 30), lookLiftDeg: num(o, 'lookLiftDeg', L, 0, 30), shoulder: num(o, 'shoulder', L, 0, 1.5) };
 }
 
 export function validateCamera(v: unknown): CameraConfig {

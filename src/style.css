@@ -16,6 +16,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #9fd1fa; ove
 .hud-btn.big { background: #ffd23f; font-size: 18px; }
 .hud-btn.big .sub { font-size: 11px; font-weight: 800; opacity: 0.75; }
 .hud-btn.top { border-radius: 14px; font-size: 14px; background: rgba(255, 255, 255, 0.9); }
+.hud-btn.holding { background: #ff8a3d; color: #fff; }
 .hud-btn.pressed { transform: translateY(2px); box-shadow: 0 1px 0 #1d2a44; }
 #stick { position: fixed; width: 104px; height: 104px; margin: -52px 0 0 -52px; border-radius: 50%; border: 3px solid rgba(29, 42, 68, 0.55); background: rgba(255, 255, 255, 0.25); pointer-events: none; }
 #stick .stick-knob { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: rgba(255, 255, 255, 0.92); border: 3px solid #1d2a44; }

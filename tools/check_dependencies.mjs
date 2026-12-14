@@ -3,6 +3,8 @@
 //    packages (no playcanvas), no JSON, and use no browser or nondeterministic globals, so they run in unit tests as is.
 //  - data/*.json is imported only by its own loader src/data/<name>.ts, every data file has one, and every JSON parses.
 //  - playcanvas is imported only by main.ts and src/game/.
+//  - physics (src/physics/, ADR-002) wraps the physics engine: it imports sim and the engine package only, uses no
+//    browser or nondeterministic globals (so unit tests run it in Node), and is imported by game.
 //  - No circular imports.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, relative, resolve } from 'node:path';
@@ -11,16 +13,20 @@ const files = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => 
 const stripComments = (text) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1');
 const stripStrings = (code) => code.replace(/'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`/g, "''");
 const PURE = new Set(['sim', 'save']);
+// Modules that may import packages but must not touch browser or nondeterministic globals.
+const NO_GLOBALS = new Set(['sim', 'save', 'physics']);
+const PHYSICS_PACKAGE = '@dimforge/rapier3d-compat';
 // An object key such as `{ window: … }` is not a global use, so a name followed by ':' is skipped.
 const PURE_GLOBALS = ['window', 'document', 'navigator', 'localStorage', 'sessionStorage', 'indexedDB', 'performance', 'Date', 'Math.random', 'import.meta', 'requestAnimationFrame', 'setTimeout', 'setInterval', 'fetch', 'globalThis'];
 // owner → owners it must not import.
 const FORBIDDEN = {
-  sim: ['game', 'data', 'save', 'main.ts'],
-  save: ['game', 'data', 'sim', 'main.ts'],
-  data: ['game', 'save', 'main.ts'],
+  sim: ['game', 'data', 'save', 'physics', 'main.ts'],
+  save: ['game', 'data', 'sim', 'physics', 'main.ts'],
+  data: ['game', 'save', 'physics', 'main.ts'],
+  physics: ['game', 'data', 'save', 'main.ts'],
   game: ['main.ts'],
 };
-const KNOWN = new Set(['sim', 'save', 'data', 'game', 'main.ts']);
+const KNOWN = new Set(['sim', 'save', 'data', 'physics', 'game', 'main.ts']);
 
 export function checkDependencies(base = process.cwd()) {
   const root = resolve(base, 'src'), dataDir = resolve(base, 'data');
@@ -29,12 +35,14 @@ export function checkDependencies(base = process.cwd()) {
   for (const file of files(root)) {
     const name = relative(root, file), owner = ownerOf(file), code = stripComments(readFileSync(file, 'utf8')), deps = [];
     if (!KNOWN.has(owner)) throw new Error(`Unknown module ${owner} (${name}): add it to tools/check_dependencies.mjs with its layer rules`);
-    if (PURE.has(owner)) for (const g of PURE_GLOBALS) if (new RegExp(`(^|[^\\w.])${g.replace('.', '\\.')}\\b(?!\\s*:)`).test(stripStrings(code))) throw new Error(`${owner} must stay pure: ${name} references ${g}`);
+    if (NO_GLOBALS.has(owner)) for (const g of PURE_GLOBALS) if (new RegExp(`(^|[^\\w.])${g.replace('.', '\\.')}\\b(?!\\s*:)`).test(stripStrings(code))) throw new Error(`${owner} must stay ${PURE.has(owner) ? 'pure' : 'free of browser globals'}: ${name} references ${g}`);
     for (const m of code.matchAll(/(?:from\s*|import\s*\(?\s*)['"]([^'"]+)['"]/g)) {
       const spec = m[1];
       if (!spec.startsWith('.')) {
         if (PURE.has(owner) || owner === 'data') throw new Error(`${owner} must not import packages: ${name} imports ${spec}`);
         if (spec === 'playcanvas' && owner !== 'game' && owner !== 'main.ts') throw new Error(`playcanvas is imported only by main.ts and src/game/: ${name}`);
+        if (spec === PHYSICS_PACKAGE && owner !== 'physics') throw new Error(`${PHYSICS_PACKAGE} is imported only by src/physics/: ${name}`);
+        if (owner === 'physics' && spec !== PHYSICS_PACKAGE) throw new Error(`physics imports only ${PHYSICS_PACKAGE}: ${name} imports ${spec}`);
         continue;
       }
       if (spec.endsWith('.css')) { if (owner !== 'main.ts') throw new Error(`CSS is imported only by main.ts: ${name}`); continue; }

@@ -26,12 +26,13 @@ export function installDomInput(o: DomInputOptions): () => void {
   on<PointerEvent>(canvas, 'pointerdown', (e) => {
     o.onActivity();
     if (e.pointerType === 'mouse') {
+      // Right click grabs / throws at any time; the first left click captures the mouse for looking.
+      if (e.button === 2) { input.presses.grab++; return; }
       if (!locked()) {
         if (e.button === 0) { mouseDown = true; lastX = e.clientX; lastY = e.clientY; canvas.setPointerCapture(e.pointerId); canvas.requestPointerLock?.()?.catch?.(() => { /* drag look stays */ }); }
         return;
       }
       if (e.button === 0) input.presses.hit++;
-      else if (e.button === 2) input.presses.grab++;
       return;
     }
     const l = o.layout(), m = o.edgeMarginCssPx;

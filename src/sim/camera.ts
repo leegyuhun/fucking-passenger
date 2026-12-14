@@ -9,8 +9,9 @@ export type ViewMode = 'first' | 'third';
 export type Orientation = 'portrait' | 'landscape';
 
 /** distance and pitchDeg place the camera on its orbit around the pivot; lookLiftDeg tilts the view up from there so
- *  the player stands in the lower part of the screen with the way ahead visible. */
-export interface ThirdPersonShape { distance: number; pitchDeg: number; lookLiftDeg: number }
+ *  the player stands in the lower part of the screen with the way ahead visible; shoulder moves the pivot to the
+ *  camera's right (over the shoulder) so the player's big head does not hide what is right in front of them. */
+export interface ThirdPersonShape { distance: number; pitchDeg: number; lookLiftDeg: number; shoulder: number }
 export interface CameraConfig {
   defaults: Record<Orientation, ViewMode>;
   look: { pitchMinDeg: number; pitchMaxDeg: number };
@@ -64,13 +65,23 @@ export function firstPersonPose(b: Body, look: Look, fovDeg: number, cfg: Camera
   return out;
 }
 
-/** Behind and above the pivot (body + pivotHeight), looking at it. The first camera blocker on the way out pulls the
- *  camera in (never closer than minDistance). */
+/** Behind and above the pivot (body + pivotHeight, moved `shoulder` to the camera's right), looking past it. The first
+ *  camera blocker on the way out pulls the camera in (never closer than minDistance); a wall beside the player
+ *  shortens the shoulder offset. */
 export function thirdPersonPose(b: Body, look: Look, o: Orientation, cfg: CameraConfig, blockers: readonly CabinPart[], out: CameraPose): CameraPose {
   const t = cfg.thirdPerson, shape = t[o];
   const pitch = clamp(shape.pitchDeg * RAD + look.pitch, cfg.look.pitchMinDeg * RAD, cfg.look.pitchMaxDeg * RAD);
   forward(look.yaw, pitch, dir);
-  const px = b.x, py = b.y + t.pivotHeight, pz = b.z;
+  const py = b.y + t.pivotHeight;
+  // Shoulder offset along the camera's right (cos yaw, 0, -sin yaw), shortened by a wall on that side.
+  const rx = Math.cos(look.yaw), rz = -Math.sin(look.yaw);
+  let side = 1;
+  for (const p of blockers) {
+    if (pointInBox(b.x, py, b.z, p.box, t.wallMargin)) continue;
+    const h = segmentBox(b.x, py, b.z, b.x + rx * shape.shoulder, py, b.z + rz * shape.shoulder, p.box, t.wallMargin);
+    if (h >= 0 && h < side) side = h;
+  }
+  const px = b.x + rx * shape.shoulder * side, pz = b.z + rz * shape.shoulder * side;
   const ex = px - dir.x * shape.distance, ey = py - dir.y * shape.distance, ez = pz - dir.z * shape.distance;
   let hit = 1;
   for (const p of blockers) {
@@ -85,14 +96,16 @@ export function thirdPersonPose(b: Body, look: Look, o: Orientation, cfg: Camera
 }
 
 /** Marks (1) every fading part that hides the player from the camera: crossed by the line from the camera to the
- *  player's head or chest, or containing the camera. `out` is indexed by part id. */
-export function markOccluders(cam: CameraPose, b: Body, cfg: CameraConfig, faders: readonly CabinPart[], out: Uint8Array): void {
+ *  player's head or chest, or containing the camera. With a `focus` (the thing the player can grab or is holding),
+ *  parts hiding it are marked too. `out` is indexed by part id. */
+export function markOccluders(cam: CameraPose, b: Body, cfg: CameraConfig, faders: readonly CabinPart[], out: Uint8Array, focus: Vec3 | null = null): void {
   out.fill(0);
   const headY = b.y + cfg.thirdPerson.pivotHeight, chestY = b.y + cfg.thirdPerson.pivotHeight * 0.6;
   for (const p of faders) {
     if (pointInBox(cam.x, cam.y, cam.z, p.box, 0.05)
       || segmentBox(cam.x, cam.y, cam.z, b.x, headY, b.z, p.box) >= 0
-      || segmentBox(cam.x, cam.y, cam.z, b.x, chestY, b.z, p.box) >= 0) out[p.id] = 1;
+      || segmentBox(cam.x, cam.y, cam.z, b.x, chestY, b.z, p.box) >= 0
+      || (focus !== null && segmentBox(cam.x, cam.y, cam.z, focus.x, focus.y, focus.z, p.box) >= 0)) out[p.id] = 1;
   }
 }
 

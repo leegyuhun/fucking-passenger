@@ -1,0 +1,12 @@
+{
+  "status": "PROVISIONAL",
+  "chestHeight": 1.0,
+  "grab": { "reach": 1.4, "coneDeg": 55 },
+  "hit": { "reach": 1.2, "coneDeg": 60, "impulse": 5, "upFraction": 0.35, "maxSpeed": 7, "cooldownSeconds": 0.3, "swingSeconds": 0.22 },
+  "hold": { "thirdForward": 0.5, "thirdHeight": 1.05, "firstForward": 0.55, "firstDown": 0.22, "wallMargin": 0.1 },
+  "throw": {
+    "speed": { "light": 12, "normal": 9, "heavy": 6 },
+    "liftDeg": 14, "minPitchDeg": -30, "maxPitchDeg": 60, "spin": 8,
+    "ignorePlayerSeconds": 0.35, "swingSeconds": 0.25, "arcPoints": 24, "arcStepSeconds": 0.04
+  }
+}

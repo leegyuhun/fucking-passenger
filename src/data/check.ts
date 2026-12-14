@@ -6,10 +6,11 @@ export type Obj = Record<string, unknown>;
 
 export class DataError extends Error {}
 
-export function obj(v: unknown, label: string, keys: readonly string[]): Obj {
+/** An object with exactly `keys`, plus any of `optional`. */
+export function obj(v: unknown, label: string, keys: readonly string[], optional: readonly string[] = []): Obj {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) throw new DataError(`${label}: expected object`);
   const o = v as Obj;
-  for (const k of Object.keys(o)) if (!keys.includes(k)) throw new DataError(`${label}.${k}: unknown field`);
+  for (const k of Object.keys(o)) if (!keys.includes(k) && !optional.includes(k)) throw new DataError(`${label}.${k}: unknown field`);
   for (const k of keys) if (!(k in o)) throw new DataError(`${label}.${k}: missing field`);
   return o;
 }
@@ -43,4 +44,23 @@ export function status(o: Obj, label: string): string {
   const v = o.status;
   if (typeof v !== 'string' || v === '') throw new DataError(`${label}.status: expected a non-empty string`);
   return v;
+}
+
+export function str(o: Obj, k: string, label: string): string {
+  const v = o[k];
+  if (typeof v !== 'string' || v.trim() === '') throw new DataError(`${label}.${k}: expected a non-empty string`);
+  return v;
+}
+
+export function arr(o: Obj, k: string, label: string, min = 0): unknown[] {
+  const v = o[k];
+  if (!Array.isArray(v) || v.length < min) throw new DataError(`${label}.${k}: expected an array of at least ${min}`);
+  return v;
+}
+
+/** [x, y, z] with each number in lo..hi. */
+export function vec3(o: Obj, k: string, label: string, lo: number, hi: number): { x: number; y: number; z: number } {
+  const v = o[k];
+  if (!Array.isArray(v) || v.length !== 3 || !v.every((n) => typeof n === 'number' && Number.isFinite(n) && n >= lo && n <= hi)) throw new DataError(`${label}.${k}: expected [x, y, z] in ${lo}..${hi}`);
+  return { x: v[0], y: v[1], z: v[2] };
 }

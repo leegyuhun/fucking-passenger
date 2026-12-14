@@ -5,6 +5,7 @@
 ```
 main.ts ──▶ game ──▶ data ──▶ sim
               │                ▲
+              ├──▶ physics ────┤
               ├────────────────┘
               └──▶ save
 ```
@@ -14,7 +15,8 @@ main.ts ──▶ game ──▶ data ──▶ sim
 | `src/sim/` | pure game logic: movement, camera, input state, layout, cabin layout, guide flow, quality levels; later the rules engine, scoring, combo, suppression gauge | `src/sim/` only | **pure**: no packages (no playcanvas), no JSON, no `window`/`document`/`navigator`/storage/`performance`/`Date`/`Math.random`/`import.meta`/timers/`globalThis` — time and randomness are passed in. Runs in unit tests as is (NFR-04). |
 | `src/save/` | save schema, versions, migrations | `src/save/` only | **pure**, same as sim. Storage access is in `src/game/save-store.ts`. |
 | `src/data/` | one loader per data table | `src/sim/` (types), its own JSON | No packages. `data/<name>.json` is imported only by `src/data/<name>.ts`. |
-| `src/game/` | PlayCanvas scene, DOM HUD, DOM input, settings menu, guide card, storage, the frame loop | sim, data, save, playcanvas | The only place (with `main.ts`) that imports playcanvas. |
+| `src/physics/` | the physics world (Rapier, ADR-002): static cabin, object bodies, player capsule, debris pool | `src/sim/`, `@dimforge/rapier3d-compat` | The only place that imports the physics package. No browser or nondeterministic globals, so unit tests run it in Node. Decisions stay in sim (pure); physics applies them. |
+| `src/game/` | PlayCanvas scene, DOM HUD, DOM input, settings menu, guide card, storage, the frame loop | sim, data, save, physics, playcanvas | The only place (with `main.ts`) that imports playcanvas. |
 | `src/main.ts` | boot | game, playcanvas, CSS | |
 
 `tools/check_dependencies.mjs` (part of `npm run check`) enforces the table, purity, loaders, "every data table has a
@@ -36,13 +38,17 @@ Every tunable number and every game table is a JSON file in `data/` with a stric
 4. `tools/check_data.mjs` — keeps product rules that live in data (for example the view defaults and the 44 px touch
    minimum) and checks every number is finite.
 
-Planned tables (PRD 3–7, created by the Sprint that first needs them): `verbs`, `tags`, `rules` (`verb + tag → result`,
-S3), `objects` (S1/S3/S5), `npc_types` (S2), `systems` (S5), `start_conditions`, `missions`, `big_events` (S7),
+Tables so far: `cabin`, `camera`, `controls`, `input`, `movement`, `quality`, `tutorial` (S0); `tags`, `objects`,
+`interaction`, `physics` (S1). `objects` checks its tags against `tags` and its placements against `cabin`; `quality`
+checks its debris counts against `physics.piecePool`.
+
+Planned tables (PRD 3–7, created by the Sprint that first needs them): `verbs`, `rules` (`verb + tag → result`,
+S3; `tags` grows to the PRD 3.2 list there), more `objects` (S3/S5), `npc_types` (S2), `systems` (S5), `start_conditions`, `missions`, `big_events` (S7),
 `scoring` (S4), `suppression` (S6). Each one follows the four steps above, and its loader checks references across
 tables (a rule names an existing verb and tag, an object's tags exist, a mission names existing verbs/objects). With
 that in place a new object, NPC, mission or event works by adding data only (NFR-03).
 
-## S0 files
+## Files
 
 | File | Role |
 |---|---|
@@ -53,8 +59,13 @@ that in place a new object, NPC, mission or event works by adding data only (NFR
 | `src/sim/input.ts` | floating stick, keys, presses, look drag, reset |
 | `src/sim/layout.ts` | portrait / landscape control layout |
 | `src/sim/tutorial.ts` | guide steps and card flow |
-| `src/sim/quality.ts` | three quality levels |
+| `src/sim/quality.ts` | three quality levels (pixel ratio, shadows, debris time and count) |
+| `src/sim/objects.ts` | tags, object types (parts, collider, break pieces), placements on seats / floor / aisle (S1) |
+| `src/sim/interact.ts` | grab / hit target pick, throw velocity and arc preview, punch impulse, break test, hold point, arm swing (S1) |
+| `src/sim/debris.ts` | physics settings type, debris piece slot, scale over life, burst velocity (S1) |
+| `src/physics/world.ts` | Rapier world: cabin colliders, object bodies, held object, throws, hits, breaking, piece pool (S1) |
 | `src/save/schema.ts` | save v1, migrations, strict parse |
 | `src/game/run.ts` | wires everything; the frame loop |
-| `src/game/scene.ts` | placeholder meshes, character, camera, 1st-person arms, opacity |
+| `src/game/scene.ts` | placeholder meshes, character (arms on shoulder pivots), camera, 1st-person arms, opacity |
+| `src/game/objects-view.ts` | object models from their parts, debris pool entities, grab marker, throw-arc dots (S1) |
 | `src/game/hud.ts`, `input-dom.ts`, `settings-menu.ts`, `tutorial-card.ts`, `save-store.ts` | DOM and storage |

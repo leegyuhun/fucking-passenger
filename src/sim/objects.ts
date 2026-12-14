@@ -1,0 +1,66 @@
+// Objects (pure): tags, object types and where they are placed in the economy section. Every object is data
+// (data/tags.json, data/objects.json): a new grabbable / throwable / breakable thing is added there only (NFR-03).
+// Sizes are full extents in metres; an object's origin is the centre of its collider.
+import type { Cabin, CabinConfig } from './cabin';
+import type { Vec3 } from './geom';
+
+export interface TagInfo { id: string; name: string }
+export interface TagsConfig { tags: TagInfo[] }
+
+/** Engine primitives with unit size: box 1×1×1, cylinder and cone 1 across and 1 high, sphere 1 across. */
+export type ShapeKind = 'box' | 'cylinder' | 'sphere' | 'cone';
+export const SHAPE_KINDS: readonly ShapeKind[] = ['box', 'cylinder', 'sphere', 'cone'];
+
+/** One coloured primitive. size: scale (full extents); at: offset from the owner's origin; rotDeg: Euler angles. */
+export interface Part { shape: ShapeKind; size: Vec3; at: Vec3; rotDeg: Vec3; color: string }
+
+/** How hard a thing flies when thrown and how it hits (tags `light` / `heavy`, otherwise normal). */
+export type Weight = 'light' | 'normal' | 'heavy';
+export const WEIGHTS: readonly Weight[] = ['light', 'normal', 'heavy'];
+
+/** Pre-split pieces (PRD 12: no runtime mesh cutting). Each piece is also its own collider. `speed`: the change of
+ *  velocity in one impact (m/s) that breaks the object: a hit, a throw into a wall, a fall from high enough. */
+export interface BreakSpec { speed: number; pieces: Part[] }
+
+export interface ObjectType {
+  id: string; name: string; tags: string[]; mass: number;
+  /** Physics shape: box uses size; cylinder and cone use size.x as the diameter and size.y as the height; sphere size.x. */
+  collider: { shape: ShapeKind; size: Vec3 };
+  parts: Part[];
+  /** Present exactly when the type has the `breakable` tag. */
+  break: BreakSpec | null;
+  /** Derived from the tags. */
+  weight: Weight; loose: boolean;
+}
+
+/** Where an object starts: on a seat cushion, on the floor in front of that seat, or in the aisle beside the row. */
+export type Spot = 'seat' | 'floor' | 'aisle';
+export const SPOTS: readonly Spot[] = ['seat', 'floor', 'aisle'];
+export type Side = 'left' | 'right';
+export interface Placement { type: string; row: number; side: Side; seat: number; spot: Spot; yawDeg: number }
+
+export interface ObjectsConfig { types: Record<string, ObjectType>; placements: Placement[] }
+
+export interface PlacedObject { id: number; type: ObjectType; x: number; y: number; z: number; yaw: number }
+
+export function weightOf(tags: readonly string[]): Weight {
+  return tags.includes('heavy') ? 'heavy' : tags.includes('light') ? 'light' : 'normal';
+}
+
+/** Half the collider's height: how far its origin sits above what it rests on. */
+export function halfHeight(t: ObjectType): number {
+  return t.collider.shape === 'sphere' ? t.collider.size.x / 2 : t.collider.size.y / 2;
+}
+
+/** World positions for the placements (seat index 0 is the aisle seat). */
+export function placeObjects(cabin: Cabin, c: CabinConfig, cfg: ObjectsConfig): PlacedObject[] {
+  const gap = c.seatPitch - c.seatDepth - c.backThickness;
+  return cfg.placements.map((p, id) => {
+    const type = cfg.types[p.type], s = p.side === 'left' ? -1 : 1, zMid = cabin.rowZ[p.row] + c.seatDepth / 2;
+    const seatX = s * (c.aisleWidth / 2 + (p.seat + 0.5) * c.seatWidth), lift = halfHeight(type) + 0.01;
+    const yaw = p.yawDeg * Math.PI / 180;
+    if (p.spot === 'seat') return { id, type, x: seatX, y: c.seatHeight + lift, z: zMid, yaw };
+    if (p.spot === 'floor') return { id, type, x: seatX, y: lift, z: cabin.rowZ[p.row] - gap / 2, yaw };
+    return { id, type, x: s * c.aisleWidth / 4, y: lift, z: zMid, yaw };
+  });
+}
