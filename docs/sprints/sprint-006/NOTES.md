@@ -50,3 +50,13 @@ Done when (ROADMAP): one round runs from start to finish. No play check in this 
   fill it within a minute in the headless run.
 - Hiding and disguise (gauge down), the crew calming people with the cart, the PRD 75 % "group" tackle beyond walking
   at the player: later; the trial build has chasers and catches.
+
+## 리뷰 후 수정 / After review
+`/code-review` (medium) on the S6 commit found five problems, all fixed:
+- A catch's shove was walked off in the same frame on ordinary floor, so a player standing still was caught again
+  every 1.6 s: after a catch the player slides for `catch.shoveSeconds` (new key, 0.35 s).
+- Crew and security stand but counted as `seated` at their posts, so the player walked through them and lurches and
+  puddles skipped them: `inSeat(n)` (seated and of a type that sits) now decides pushes, lurches, slips and the pose.
+- The blanket stayed in the air through the highlights: it is hidden when the highlights start.
+- The incident that ended the round was still waiting for its capture delay and got lost: it is captured at the end.
+- The catch made a "hit" noise that startled the chaser out of its own chase: a catch is silent.

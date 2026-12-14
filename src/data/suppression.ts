@@ -12,10 +12,10 @@ export function validateSuppression(v: unknown): SuppressionConfig {
   if (stages.length !== 4) throw new DataError(`${L}.stages: expected four stages (PRD 4.3)`);
   for (let i = 1; i < stages.length; i++) if (stages[i].at <= stages[i - 1].at) throw new DataError(`${L}.stages: levels must be rising`);
   if (stages[3].at !== 1) throw new DataError(`${L}.stages: the last stage is at 1 (the round ends)`);
-  const cl = `${L}.catch`, c = obj(o.catch, cl, ['radius', 'rise', 'cooldownSeconds', 'push']);
+  const cl = `${L}.catch`, c = obj(o.catch, cl, ['radius', 'rise', 'cooldownSeconds', 'push', 'shoveSeconds']);
   return {
     rise, quietSeconds: num(o, 'quietSeconds', L, 0, 120), decayPerSecond: num(o, 'decayPerSecond', L, 0, 1), stages,
-    catch: { radius: num(c, 'radius', cl, 0.2, 3), rise: num(c, 'rise', cl, 0, 1), cooldownSeconds: num(c, 'cooldownSeconds', cl, 0, 30), push: num(c, 'push', cl, 0, 20) },
+    catch: { radius: num(c, 'radius', cl, 0.2, 3), rise: num(c, 'rise', cl, 0, 1), cooldownSeconds: num(c, 'cooldownSeconds', cl, 0, 30), push: num(c, 'push', cl, 0, 20), shoveSeconds: num(c, 'shoveSeconds', cl, 0, 3) },
   };
 }
 

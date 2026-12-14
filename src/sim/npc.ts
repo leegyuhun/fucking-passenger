@@ -212,6 +212,8 @@ export function placeNpcs(cabin: Cabin, c: CabinConfig, cfg: NpcConfig, torsoDep
 }
 
 /** A pilot at the controls: in their seat and not knocked out, surprised or panicking. */
+/** In a seat block (not on their feet): seated, and of a type that sits (crew and security stand at their posts). */
+export const inSeat = (n: Npc): boolean => n.seated && !n.type.stands;
 export const flying = (n: Npc): boolean => n.cockpit && n.seated && n.state === 'calm';
 
 /** Knocked out (punch, impact, grabbed): the ragdoll takes over until it has lain still and the knock-out time is up. */
@@ -382,7 +384,7 @@ export function punchKnock(yaw: number, k: KnockoutConfig, out: { x: number; y: 
 /** Pushes the player's circle out of upright, standing passengers (seated ones are inside the seat block). */
 export function pushOutOfNpcs(p: { x: number; z: number }, r: number, npcs: readonly Npc[], npcRadius: number): void {
   for (const n of npcs) {
-    if (n.seated || n.state === 'out') continue;
+    if (inSeat(n) || n.state === 'out') continue;
     const dx = p.x - n.x, dz = p.z - n.z, d = Math.hypot(dx, dz), min = r + npcRadius;
     if (d >= min || d < 1e-6) continue;
     p.x += dx / d * (min - d); p.z += dz / d * (min - d);

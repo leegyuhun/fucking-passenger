@@ -9,8 +9,8 @@ export interface SuppressionConfig {
   quietSeconds: number; decayPerSecond: number;
   /** Four stages, rising, the last at 1 (the round ends). */
   stages: { at: number; name: string }[];
-  /** A chaser this close catches the player: the gauge rises, the chaser waits cooldownSeconds, the player is pushed. */
-  catch: { radius: number; rise: number; cooldownSeconds: number; push: number };
+  /** A chaser this close catches the player: the gauge rises, the chaser waits cooldownSeconds, the player is pushed and slides for shoveSeconds. */
+  catch: { radius: number; rise: number; cooldownSeconds: number; push: number; shoveSeconds: number };
 }
 
 export interface RoundConfig {

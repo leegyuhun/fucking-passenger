@@ -18,5 +18,5 @@
     { "at": 0.75, "name": "승객들이 막는다" },
     { "at": 1, "name": "제압!" }
   ],
-  "catch": { "radius": 0.62, "rise": 0.12, "cooldownSeconds": 1.6, "push": 2.2 }
+  "catch": { "radius": 0.62, "rise": 0.12, "cooldownSeconds": 1.6, "push": 2.2, "shoveSeconds": 0.35 }
 }

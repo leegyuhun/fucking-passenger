@@ -70,3 +70,11 @@ describe('chasers', () => {
     chase(n, 0.6, g, npcsConfig); chase(n, 0.5, g, npcsConfig); expect(n.z).toBeGreaterThan(z0);
   });
 });
+
+describe('crew on their feet', () => {
+  it('count as standing for pushes, lurches and slips even at their post', async () => {
+    const { inSeat } = await import('../../src/sim/npc');
+    const cabin = buildCabin(cabinConfig), ns = placeNpcs(cabin, cabinConfig, npcsConfig, cc.torso.depth);
+    for (const n of ns) expect(inSeat(n)).toBe(!n.type.stands);
+  });
+});

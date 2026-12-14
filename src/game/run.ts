@@ -15,7 +15,7 @@ import { newBody, stepBody, wishFromInput } from '../sim/movement';
 import { hitDeltaV, hitImpulse, hitImpulseScale, holdPoint, pickTarget, swing, throwArc, throwPitch, throwVelocity } from '../sim/interact';
 import { halfHeight, placeObjects, reachRadius } from '../sim/objects';
 import { blendParts, characterReach, flail, newPose as newBodyPose, PART_COUNT, poseParts, seatPose, standPose, startle } from '../sim/character';
-import { cockpitGeometry, planeGeometry, flying, faceOf, knockOut, NoiseField, npcGeometry, NPC_GET_UP, placeNpcs, punchKnock, pushOutOfNpcs, standUpAt, updateNpc, type NoiseKind } from '../sim/npc';
+import { cockpitGeometry, planeGeometry, flying, inSeat, faceOf, knockOut, NoiseField, npcGeometry, NPC_GET_UP, placeNpcs, punchKnock, pushOutOfNpcs, standUpAt, updateNpc, type NoiseKind } from '../sim/npc';
 import { EV_BREAK, EV_GONE, EV_KNOCKOUT, EV_LAND, initPhysics, PhysicsWorld, RESTING } from '../physics/world';
 import { RuleBook, situationLabel, type Rule, type Verb } from '../sim/rules';
 import { Puddles, slips, slipSpin, slipVelocity } from '../sim/liquid';
@@ -145,7 +145,7 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
   // The round (S6): the gauge, the clock, chasers' catches, the best moments kept for the end.
   const gauge = new Suppression(suppressionConfig), round = new Round(roundConfig), picker = new HighlightPicker(roundConfig.highlights);
   const ending = { phase: 'play' as 'play' | 'blanket' | 'highlights' | 'result', t: 0, end: null as RoundEnd | null, slots: [] as number[], next: 0 };
-  let catches = 0;
+  let catches = 0, shoveT = 0;
   const gravity = { x: 0, y: 0, z: 0 }, pullV = { x: 0, y: 0, z: 0 };
   // What the suction drags along: things the rules give `pull` for the suction event.
   const pullable = new Uint8Array(placed.length);
@@ -282,6 +282,8 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
     const px = body.x, pz = body.z;
     // On a puddle the player slides: the velocity only slowly follows the stick.
     let grip = body.grounded && puddles.slipperyAt(body.x, body.z) ? liquidsConfig.playerGrip : Infinity;
+    // Just shoved by a chaser (S6): the shove carries the player off for a moment instead of being walked off at once.
+    if (shoveT > 0) { shoveT -= dt; grip = liquidsConfig.playerGrip; }
     // A tilted plane and the suction of a breach push the player too (sliding, like on a puddle).
     if (body.grounded && flight.tilt() >= flightConfig.playerSlideDeg) {
       body.vx += gravity.x * flightConfig.playerShare * dt; body.vz += gravity.z * flightConfig.playerShare * dt; grip = liquidsConfig.playerGrip;
@@ -349,8 +351,7 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
     scoreHud.update(dt);
     replayBuf.record(time);
     if (replay.pending) startReplay();
-    const slot = picker.due(time);
-    if (slot >= 0) { highlightBufs[slot].copyFrom(replayBuf); highlightAt[slot * 3] = lastIncident.x; highlightAt[slot * 3 + 1] = lastIncident.y; highlightAt[slot * 3 + 2] = lastIncident.z; }
+    keepHighlight(time);
     gauge.step(dt);
     const st = gauge.stage();
     scoreHud.setGauge(gauge.value, st >= 0 ? suppressionConfig.stages[st].name : '');
@@ -379,16 +380,22 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
    *  result screen. The game stands still from here. */
   function startEnding(end: RoundEnd): void {
     ending.end = end; ending.t = 0;
+    keepHighlight(Infinity);   // the moment that ended the round is still waiting for its capture delay
     ending.phase = end === 'suppressed' ? 'blanket' : 'highlights';
     hud.setSituation(null); fixtures.update(doorT, puddles, null, time);
     if (ending.phase === 'highlights') { ending.slots = picker.order(); ending.next = 0; nextHighlight(); }
+  }
+  /** Copies the replay buffer into a highlight slot when the picker says a captured moment is due. */
+  function keepHighlight(at: number): void {
+    const slot = picker.due(at);
+    if (slot >= 0) { highlightBufs[slot].copyFrom(replayBuf); highlightAt[slot * 3] = lastIncident.x; highlightAt[slot * 3 + 1] = lastIncident.y; highlightAt[slot * 3 + 2] = lastIncident.z; }
   }
   function endingFrame(dt: number): void {
     ending.t += dt;
     takePress(input, 'grab'); takePress(input, 'hit'); takePress(input, 'jump'); takePress(input, 'view'); takeLook(input, drag);
     if (ending.phase === 'blanket') {
       planeView.setBlanket(body.x, body.z, ending.t / roundConfig.blanket.seconds);
-      if (ending.t >= roundConfig.blanket.seconds + BLANKET_HOLD_SECONDS) { ending.phase = 'highlights'; ending.slots = picker.order(); ending.next = 0; nextHighlight(); }
+      if (ending.t >= roundConfig.blanket.seconds + BLANKET_HOLD_SECONDS) { planeView.setBlanket(0, 0, -1); ending.phase = 'highlights'; ending.slots = picker.order(); ending.next = 0; nextHighlight(); }
     }
     takePress(input, 'situation');
     scoreHud.update(dt); hud.update(dt);
@@ -539,7 +546,7 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
     const lurch = tilt >= flightConfig.stumbleDeg || flight.turbulence >= flightConfig.turbulence.stumbleAt;
     if (lurch && !lurching) {
       for (const n of npcs) {
-        if (n.seated || n.state === 'out' || n.state === 'up' || people.held === n.id) continue;
+        if (inSeat(n) || n.state === 'out' || n.state === 'up' || people.held === n.id) continue;
         const s = Math.hypot(gravity.x, gravity.z) || 1;
         vel.x = gravity.x / s * npcsConfig.knockout.hitSpeed * 0.5; vel.z = gravity.z / s * npcsConfig.knockout.hitSpeed * 0.5; vel.y = npcsConfig.knockout.hitUp * 0.5;
         if (onPerson('lurch', n.id, vel, null, depth + 1)) incident('knockOut', depth, n.x, EVENT_Y, n.z);
@@ -691,14 +698,14 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
         gauge.caught(); catches++; n.holdT = suppressionConfig.catch.cooldownSeconds;
         const d = Math.hypot(body.x - n.x, body.z - n.z) || 1, push = suppressionConfig.catch.push;
         body.vx += (body.x - n.x) / d * push; body.vz += (body.z - n.z) / d * push;
-        noise.add('hit', body.x, body.z);
+        shoveT = suppressionConfig.catch.shoveSeconds;   // (no noise: a chaser must not startle itself out of the chase)
       }
       if (updateNpc(n, dt, heard, people.held === i ? Infinity : people.torsoSpeed[i], geoOf(i), npcsConfig, rng) === NPC_GET_UP) getUp(i);
       // A walker stepping on a puddle slips (rules: slip + person), feet first and tumbling back. Their speed is what
       // this frame's walk moved them.
       if (slipGrace[i] > 0) slipGrace[i] -= dt;
       const speed = dt > 0 ? Math.hypot(n.x - lastX[i], n.z - lastZ[i]) / dt : 0;
-      if (!n.seated && (n.state === 'calm' || n.state === 'panic') && people.held !== i && slips(puddles, n.x, n.z, speed, slipGrace[i], liquidsConfig)) {
+      if (!inSeat(n) && (n.state === 'calm' || n.state === 'panic') && people.held !== i && slips(puddles, n.x, n.z, speed, slipGrace[i], liquidsConfig)) {
         posePassenger(i, time); people.setPose(i, npcPos, npcRot);
         slipVelocity(n.yaw, speed, liquidsConfig, vel); slipSpin(n.yaw, liquidsConfig, spinV);
         const depth = puddles.depth[puddles.at(n.x, n.z)];
@@ -734,7 +741,7 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
   /** Draw transforms of upright passenger i (and, while getting up, the blend from where the ragdoll lay). */
   function posePassenger(i: number, t: number): void {
     const n = npcs[i];
-    if (n.seated && !n.type.stands) seatPose(cc, n.seatX, n.cushion, n.seatZ, n.yaw, bodyPose);
+    if (inSeat(n)) seatPose(cc, n.seatX, n.cushion, n.seatZ, n.yaw, bodyPose);
     else standPose(cc, n.x, n.y, n.z, n.yaw, n.stride, n.moving, bodyPose);
     if (n.state === 'surprised') startle(bodyPose);
     else if (n.state === 'panic') flail(bodyPose, t + i);
