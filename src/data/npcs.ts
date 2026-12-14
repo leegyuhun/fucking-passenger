@@ -1,32 +1,38 @@
 import raw from '../../data/npcs.json';
 import type { CabinConfig } from '../sim/cabin';
 import { NOISE_KINDS, type NpcConfig, type NpcType, type NoiseKind } from '../sim/npc';
-import { WEIGHTS, type ObjectsConfig } from '../sim/objects';
+import { WEIGHTS, type ObjectsConfig, type TagsConfig } from '../sim/objects';
+import { tagsConfig } from './tags';
 import { cabinConfig } from './cabin';
 import { look } from './character';
 import { objectsConfig } from './objects';
 import { arr, bool, DataError, int, num, obj, oneOf, status, str } from './check';
 
-function type(id: string, v: unknown): NpcType {
-  const l = `npcs.types.${id}`, x = obj(v, l, ['name', 'surpriseAt', 'panicAt', 'surprisedSeconds', 'panicSeconds', 'knockoutSeconds', 'walkSpeed', 'fleeSpeed', 'weight', 'sleeps']);
+function type(id: string, v: unknown, tagIds: Set<string>): NpcType {
+  const l = `npcs.types.${id}`, x = obj(v, l, ['name', 'surpriseAt', 'panicAt', 'surprisedSeconds', 'panicSeconds', 'knockoutSeconds', 'walkSpeed', 'fleeSpeed', 'weight', 'sleeps', 'strollSeconds', 'tags']);
+  const tags = arr(x, 'tags', l, 1).map((t, i) => {
+    if (typeof t !== 'string' || !tagIds.has(t)) throw new DataError(`${l}.tags[${i}]: unknown tag ${String(t)}`);
+    return t;
+  });
   const surpriseAt = num(x, 'surpriseAt', l, 0.01, 10), panicAt = num(x, 'panicAt', l, 0.01, 10);
   if (panicAt < surpriseAt) throw new DataError(`${l}.panicAt: expected at least surpriseAt`);
   return {
     id, name: str(x, 'name', l), surpriseAt, panicAt,
     surprisedSeconds: num(x, 'surprisedSeconds', l, 0.1, 30), panicSeconds: num(x, 'panicSeconds', l, 0.1, 60), knockoutSeconds: num(x, 'knockoutSeconds', l, 0.1, 60),
     walkSpeed: num(x, 'walkSpeed', l, 0.1, 6), fleeSpeed: num(x, 'fleeSpeed', l, 0.1, 8), weight: oneOf(x, 'weight', l, WEIGHTS), sleeps: bool(x, 'sleeps', l),
+    strollSeconds: num(x, 'strollSeconds', l, 0, 600), tags,
   };
 }
 
 /** Placements reference types, looks and seats of the cabin, and must not take a seat an object sits on. */
-export function validateNpcs(v: unknown, cabin: CabinConfig = cabinConfig, objects: ObjectsConfig = objectsConfig): NpcConfig {
+export function validateNpcs(v: unknown, cabin: CabinConfig = cabinConfig, objects: ObjectsConfig = objectsConfig, tags: TagsConfig = tagsConfig): NpcConfig {
   const L = 'npcs', o = obj(v, L, ['status', 'types', 'looks', 'placements', 'noise', 'knockout', 'rest', 'getUpSeconds', 'turnRate', 'arriveDistance', 'ragdoll', 'landSpeed']);
   status(o, L);
   const rawTypes = obj(o.types, `${L}.types`, Object.keys(o.types ?? {}));
   const types: Record<string, NpcType> = {};
   for (const [id, t] of Object.entries(rawTypes)) {
     if (!/^[a-z][a-zA-Z]*$/.test(id)) throw new DataError(`${L}.types.${id}: expected a lowerCamel id`);
-    types[id] = type(id, t);
+    types[id] = type(id, t, new Set(tags.tags.map((x) => x.id)));
   }
   if (Object.keys(types).length === 0) throw new DataError(`${L}.types: expected at least one type`);
   const looks = arr(o, 'looks', L, 1).map((x, i) => look(x, `${L}.looks[${i}]`));

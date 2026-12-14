@@ -20,6 +20,8 @@ const run = (w: PhysicsWorld, seconds: number) => { for (let t = 0; t < seconds;
 const one = (type: string, x: number, y: number, z: number): PlacedObject[] => [{ id: 0, type: objectsConfig.types[type], x, y, z, yaw: 0 }];
 const world = (objs: PlacedObject[]) => { const w = new PhysicsWorld(cabin, objs, movementConfig, pcfg, debris); w.setPlayer(0, 0, 0.5); return w; };
 
+// The arc preview stops at closed bin doors too (src/game/run.ts).
+const arcSolids = [...cabin.solids, ...cabin.binDoors];
 beforeAll(async () => { await initPhysics(); });
 
 describe('physics world', () => {
@@ -121,10 +123,10 @@ describe('physics world', () => {
     for (const type of Object.values(objectsConfig.types)) for (const first of [false, true]) for (const yawDeg of [0, 30, 60, 90, -45]) for (const pitch of [-0.2, 0, 0.3]) {
       const bz = 6.9, yaw = yawDeg * Math.PI / 180, w = world([{ id: 0, type, x: 0, y: 0.3, z: bz - 0.5, yaw: 0 }]);
       w.setPlayer(0, 0, bz); run(w, 0.15); w.grab(0);
-      const hold = holdPoint(first, 0, 0, bz, yaw, { x: 0, y: cameraConfig.firstPerson.eyeHeight, z: bz }, yaw, pitch, icfg, cabin.solids, v());
+      const hold = holdPoint(first, 0, 0, bz, yaw, { x: 0, y: cameraConfig.firstPerson.eyeHeight, z: bz }, yaw, pitch, icfg, arcSolids, v());
       for (let i = 0; i < 20; i++) { w.setPlayer(0, 0, bz); w.setHold(hold.x, hold.y, hold.z, yaw); w.advance(1 / 60); }
       const vel = throwVelocity(yaw, throwPitch(pitch, icfg), type.weight, icfg, v()), arc = new Float32Array(icfg.throw.arcPoints * 3);
-      const n = throwArc(hold.x, hold.y, hold.z, vel, pcfg.gravity, cabin.height, cabin.solids, icfg, arc, reachRadius(type));
+      const n = throwArc(hold.x, hold.y, hold.z, vel, pcfg.gravity, cabin.height, arcSolids, icfg, arc, reachRadius(type));
       w.throwHeld(vel, icfg.throw.spin, icfg.throw.ignorePlayerSeconds);
       for (let k = 0; k < n - 1; k++) {
         w.advance(icfg.throw.arcStepSeconds);

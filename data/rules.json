@@ -1,0 +1,17 @@
+{
+  "status": "PROVISIONAL",
+  "verbs": {
+    "grab": { "name": "잡기", "situation": null },
+    "throw": { "name": "던지기", "situation": null },
+    "hit": { "name": "때리기", "situation": null },
+    "spill": { "name": "쏟기", "situation": { "label": "{name} 쏟기", "interest": 3 } },
+    "open": { "name": "열기", "situation": { "label": "{name} 열기", "interest": 2 } }
+  },
+  "rules": [
+    { "when": "spill", "tag": "liquid", "effects": ["puddle", "empty"], "noise": "spill" },
+    { "when": "break", "tag": "liquid", "effects": ["puddle", "empty"], "noise": null },
+    { "when": "open", "tag": "container", "effects": ["open", "dropContents"], "noise": "spill" },
+    { "when": "hit", "tag": "person", "effects": ["knockOut"], "noise": "hit" },
+    { "when": "slip", "tag": "person", "effects": ["knockOut"], "noise": "slip" }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "status": "PROVISIONAL",
+  "name": "짐칸",
+  "tags": ["container"],
+  "outSpeed": 2.4,
+  "outUp": 0.8,
+  "openDeg": 105,
+  "openSeconds": 0.35,
+  "doorColor": "#e9edf2",
+  "handleColor": "#3d4773"
+}

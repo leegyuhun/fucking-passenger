@@ -1,9 +1,9 @@
 {
   "status": "PROVISIONAL",
   "types": {
-    "ordinary": { "name": "평범한 승객", "surpriseAt": 0.3, "panicAt": 0.75, "surprisedSeconds": 1.4, "panicSeconds": 6, "knockoutSeconds": 4, "walkSpeed": 1.2, "fleeSpeed": 2.6, "weight": "normal", "sleeps": false },
-    "coward": { "name": "겁쟁이", "surpriseAt": 0.12, "panicAt": 0.3, "surprisedSeconds": 0.6, "panicSeconds": 9, "knockoutSeconds": 3, "walkSpeed": 1.1, "fleeSpeed": 3.2, "weight": "light", "sleeps": false },
-    "sleeper": { "name": "잠꾸러기", "surpriseAt": 0.85, "panicAt": 1.4, "surprisedSeconds": 2, "panicSeconds": 4, "knockoutSeconds": 6, "walkSpeed": 0.9, "fleeSpeed": 2.2, "weight": "normal", "sleeps": true }
+    "ordinary": { "name": "평범한 승객", "surpriseAt": 0.3, "panicAt": 0.75, "surprisedSeconds": 1.4, "panicSeconds": 6, "knockoutSeconds": 4, "walkSpeed": 1.2, "fleeSpeed": 2.6, "weight": "normal", "sleeps": false, "strollSeconds": 25, "tags": ["person"] },
+    "coward": { "name": "겁쟁이", "surpriseAt": 0.12, "panicAt": 0.3, "surprisedSeconds": 0.6, "panicSeconds": 9, "knockoutSeconds": 3, "walkSpeed": 1.1, "fleeSpeed": 3.2, "weight": "light", "sleeps": false, "strollSeconds": 40, "tags": ["person"] },
+    "sleeper": { "name": "잠꾸러기", "surpriseAt": 0.85, "panicAt": 1.4, "surprisedSeconds": 2, "panicSeconds": 4, "knockoutSeconds": 6, "walkSpeed": 0.9, "fleeSpeed": 2.2, "weight": "normal", "sleeps": true, "strollSeconds": 0, "tags": ["person"] }
   },
   "looks": [
     { "skin": "#ffd2a8", "hair": "#2b1d14", "shirt": "#3fb6ff", "pants": "#2d3557", "hairStyle": "short" },
@@ -31,7 +31,7 @@
   ],
   "noise": {
     "radius": 4.5, "seconds": 1.2, "capacity": 24,
-    "amount": { "hit": 0.6, "break": 1.0, "knockOut": 1.2, "throw": 0.45, "land": 0.8 }
+    "amount": { "hit": 0.6, "break": 1.0, "knockOut": 1.2, "throw": 0.45, "land": 0.8, "spill": 0.2, "slip": 0.9 }
   },
   "knockout": { "launchSeconds": 1.5, "minSpeed": 2.2, "momentum": 5, "hitSpeed": 5.5, "hitUp": 2.8, "impactShare": 0.45, "impactUp": 1.2, "maxSpeed": 9 },
   "rest": { "speed": 0.35, "seconds": 0.6 },

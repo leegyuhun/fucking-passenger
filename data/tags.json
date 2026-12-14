@@ -3,7 +3,18 @@
   "tags": [
     { "id": "loose", "name": "고정 안 됨" },
     { "id": "breakable", "name": "깨짐" },
+    { "id": "detachable", "name": "뜯어짐" },
     { "id": "heavy", "name": "무거움" },
-    { "id": "light", "name": "가벼움" }
+    { "id": "light", "name": "가벼움" },
+    { "id": "liquid", "name": "액체 용기" },
+    { "id": "flammable", "name": "불에 탐" },
+    { "id": "electric", "name": "전기" },
+    { "id": "explosive", "name": "압력·폭발" },
+    { "id": "control", "name": "조작 장치" },
+    { "id": "rideable", "name": "탈 수 있음" },
+    { "id": "wearable", "name": "입을 수 있음" },
+    { "id": "edible", "name": "먹을 수 있음" },
+    { "id": "container", "name": "수납함" },
+    { "id": "person", "name": "사람" }
   ]
 }

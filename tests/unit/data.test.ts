@@ -13,10 +13,14 @@ import { validatePhysics } from '../../src/data/physics';
 import { validateQuality } from '../../src/data/quality';
 import { validateTags } from '../../src/data/tags';
 import { validateTutorial } from '../../src/data/tutorial';
+import { validateRules } from '../../src/data/rules';
+import { validateLiquids } from '../../src/data/liquids';
+import { validateBins } from '../../src/data/bins';
 
 const VALIDATORS: Record<string, (v: unknown) => unknown> = {
   cabin: validateCabin, camera: validateCamera, character: validateCharacter, npcs: validateNpcs, controls: validateControls, input: validateInput, interaction: validateInteraction, movement: validateMovement,
   objects: validateObjects, physics: validatePhysics, quality: validateQuality, tags: validateTags, tutorial: validateTutorial,
+  rules: validateRules, liquids: validateLiquids, bins: validateBins,
 };
 const RAW = import.meta.glob('../../data/*.json', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;
 const TABLES = Object.fromEntries(Object.entries(RAW).map(([path, text]) => [path.slice(path.lastIndexOf('/') + 1, -5), text]));
@@ -76,5 +80,29 @@ describe('data tables', () => {
     expect(() => validateNpcs(n5)).toThrow(/panicAt/);
     const n6 = read('npcs'); delete n6.noise.amount.land;
     expect(() => validateNpcs(n6)).toThrow(/land/);
+  });
+  it('rules, liquids, bins and liquid objects keep their rules', () => {
+    const r = read('rules'); r.rules.push({ when: 'lick', tag: 'liquid', effects: ['puddle'], noise: null });
+    expect(() => validateRules(r)).toThrow(/unknown verb or event/);
+    const r2 = read('rules'); r2.rules[0].tag = 'sticky';
+    expect(() => validateRules(r2)).toThrow(/unknown tag/);
+    const r3 = read('rules'); r3.rules[0].effects = ['explode'];
+    expect(() => validateRules(r3)).toThrow(/unknown effect/);
+    const r4 = read('rules'); r4.rules.push({ ...r4.rules[0] });
+    expect(() => validateRules(r4)).toThrow(/appears twice/);
+    const r5 = read('rules'); r5.rules = r5.rules.filter((x: { when: string }) => x.when !== 'open');
+    expect(() => validateRules(r5)).toThrow(/situation verb without any rule/);
+    const r6 = read('rules'); r6.verbs.spill.situation.label = '쏟기';
+    expect(() => validateRules(r6)).toThrow(/\{name\}/);
+    const r7 = read('rules'); r7.rules[0].noise = 'boom';
+    expect(() => validateRules(r7)).toThrow(/unknown noise/);
+    expect(() => validateLiquids({ ...read('liquids'), drySeconds: 100 })).toThrow(/drySeconds/);
+    expect(() => validateBins({ ...read('bins'), tags: ['shelf'] })).toThrow(/unknown tag/);
+    const o = read('objects'); o.types.coffeePot.liquid = null;
+    expect(() => validateObjects(o)).toThrow(/liquid spec exactly when/);
+    const o2 = read('objects'); o2.types.coffeePot.liquid.contentsPart = 99;
+    expect(() => validateObjects(o2)).toThrow(/contentsPart/);
+    const n = read('npcs'); n.types.ordinary.tags = ['ghost'];
+    expect(() => validateNpcs(n)).toThrow(/unknown tag/);
   });
 });

@@ -7,10 +7,9 @@ import type { ViewMode } from '../sim/camera';
 
 export const HUD_TEXT = Object.freeze({
   situation: '상황', situationIdle: '주변에 없음', grab: '잡기', throw: '던지기', hit: '때리기', jump: '점프',
-  nothingToGrab: '손 닿는 곳에 잡을 게 없어요',
+  nothingToGrab: '손 닿는 곳에 잡을 게 없어요', nothingNear: '주변에 할 수 있는 게 없어요',
   view: (m: ViewMode) => (m === 'first' ? '1인칭' : '3인칭'),
   viewAria: (m: ViewMode) => `시점 전환 (지금 ${m === 'first' ? '1인칭' : '3인칭'})`,
-  later: (what: string) => `${what} — 다음 스프린트에서 들어옵니다`,
   hint: '왼쪽 아래를 누른 채 끌어서 이동 · 위쪽을 끌어서 둘러보기',
   hintLandscape: '왼쪽을 끌어서 이동 · 오른쪽을 끌어서 둘러보기',
   hintPc: 'WASD 이동 · 화면 클릭 후 마우스로 둘러보기 · 우클릭 잡기/던지기 · 좌클릭 때리기 · V 시점 전환',
@@ -23,6 +22,8 @@ export interface Hud {
   setView(m: ViewMode): void;
   /** The grab button reads 던지기 while something is held. */
   setHolding(on: boolean): void;
+  /** The situation button's label: what it would do now ("커피포트 쏟기"), or null when nothing is near. */
+  setSituation(label: string | null): void;
   showStick(on: boolean, ax: number, ay: number, kx: number, ky: number): void;
   toast(text: string): void;
   hideHint(): void;
@@ -61,6 +62,13 @@ export function installHud(doc: Document, input: InputState, pc: boolean): Hud {
       const menu = doc.getElementById('settings-menu');
       if (menu) { const s = l.buttons.settings; menu.style.top = `${s.y + s.h + 8}px`; menu.style.right = `${l.width - s.x - s.w}px`; }
       if (!pc) hint.textContent = l.orientation === 'portrait' ? HUD_TEXT.hint : HUD_TEXT.hintLandscape;
+    },
+    setSituation(label) {
+      const ready = label !== null;
+      sitLabel.textContent = ready ? label : HUD_TEXT.situation;
+      sitSub.textContent = ready ? HUD_TEXT.situation : HUD_TEXT.situationIdle;
+      sit.classList.toggle('ready', ready);
+      sit.setAttribute('aria-label', ready ? `${HUD_TEXT.situation}: ${label}` : `${HUD_TEXT.situation}: ${HUD_TEXT.situationIdle}`);
     },
     setHolding(on) { grab.textContent = on ? HUD_TEXT.throw : HUD_TEXT.grab; grab.classList.toggle('holding', on); },
     setView(m) { view.textContent = HUD_TEXT.view(m); view.setAttribute('aria-label', HUD_TEXT.viewAria(m)); view.dataset.mode = m; },

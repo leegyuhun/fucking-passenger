@@ -7,10 +7,11 @@ import type { CabinConfig, Cabin } from './cabin';
 import type { HairStyle, Look } from './character';
 import { approachAngle } from './geom';
 import type { Weight } from './objects';
+import type { Rng } from './rng';
 
 export type NpcState = 'calm' | 'surprised' | 'panic' | 'out' | 'up';
-export type NoiseKind = 'hit' | 'break' | 'knockOut' | 'throw' | 'land';
-export const NOISE_KINDS: readonly NoiseKind[] = ['hit', 'break', 'knockOut', 'throw', 'land'];
+export type NoiseKind = 'hit' | 'break' | 'knockOut' | 'throw' | 'land' | 'spill' | 'slip';
+export const NOISE_KINDS: readonly NoiseKind[] = ['hit', 'break', 'knockOut', 'throw', 'land', 'spill', 'slip'];
 
 export interface NpcType {
   id: string; name: string;
@@ -22,6 +23,10 @@ export interface NpcType {
   weight: Weight;
   /** Sleeps while calm (closed eyes). */
   sleeps: boolean;
+  /** A calm passenger of this type gets up for a walk to an end of the aisle and back about this often (s; 0 never). */
+  strollSeconds: number;
+  /** Tags the rules see (e.g. person). */
+  tags: string[];
 }
 export interface NpcPlacement { type: string; look: number; row: number; side: 'left' | 'right'; seat: number }
 export interface NoiseConfig { radius: number; seconds: number; capacity: number; amount: Record<NoiseKind, number> }
@@ -128,6 +133,8 @@ export interface Npc {
   restT: number;
   /** Total knock-outs (checks, score later). */
   knockouts: number;
+  /** Seconds until the next stroll (NaN: not planned yet); on a stroll (walking to fleeZ, then back to the seat). */
+  strollT: number; strolling: boolean;
 }
 
 /** Facing the nose (seats face -z). */
@@ -144,29 +151,30 @@ export function placeNpcs(cabin: Cabin, c: CabinConfig, cfg: NpcConfig, torsoDep
     return {
       id, type: cfg.types[p.type], look: p.look, seatX, seatZ, cushion: c.seatHeight, legroomZ,
       x: seatX, y: c.seatHeight, z: seatZ, yaw: SEAT_YAW, stride: 0, moving: 0,
-      state: 'calm', timer: 0, seated: true, fleeZ: 0, restT: 0, knockouts: 0,
+      state: 'calm', timer: 0, seated: true, fleeZ: 0, restT: 0, knockouts: 0, strollT: NaN, strolling: false,
     };
   });
 }
 
 /** Knocked out (punch, impact, grabbed): the ragdoll takes over until it has lain still and the knock-out time is up. */
 export function knockOut(n: Npc): void {
-  n.state = 'out'; n.timer = n.type.knockoutSeconds; n.restT = 0; n.seated = false; n.moving = 0; n.knockouts++;
+  n.state = 'out'; n.timer = n.type.knockoutSeconds; n.restT = 0; n.seated = false; n.moving = 0; n.knockouts++; n.strolling = false;
 }
 
 /** Result of an update: nothing, or the passenger starts getting up (the caller switches the ragdoll off). */
 export const NPC_NONE = 0, NPC_GET_UP = 1;
 
 /** One frame for one passenger. heard: the loudest noise here; ragdollSpeed: the torso speed while knocked out
- *  (Infinity while held, so a carried passenger does not recover). */
-export function updateNpc(n: Npc, dt: number, heard: NoiseSample, ragdollSpeed: number, g: NpcGeometry, cfg: NpcConfig): number {
+ *  (Infinity while held, so a carried passenger does not recover); rng: plans strolls (none without it). */
+export function updateNpc(n: Npc, dt: number, heard: NoiseSample, ragdollSpeed: number, g: NpcGeometry, cfg: NpcConfig, rng: Rng | null = null): number {
   const t = n.type;
   switch (n.state) {
     case 'calm':
-      if (heard.level >= t.surpriseAt) { n.state = 'surprised'; n.timer = t.surprisedSeconds; n.fleeZ = fleeTarget(n.z, heard.z, g); }
+      if (heard.level >= t.surpriseAt) { n.state = 'surprised'; n.timer = t.surprisedSeconds; n.fleeZ = fleeTarget(n.z, heard.z, g); n.strolling = false; }
+      else if (n.strolling) stroll(n, dt, g, cfg);
       else if (!n.seated) walkToSeat(n, dt, t.walkSpeed, g, cfg);
-      else n.moving = 0;
-      if (heard.level >= t.panicAt) startPanic(n, heard, g);
+      else { n.moving = 0; planStroll(n, dt, g, rng); }
+      if (heard.level >= t.panicAt) { startPanic(n, heard, g); n.strolling = false; }
       return NPC_NONE;
     case 'surprised':
       n.moving = 0;
@@ -190,6 +198,25 @@ export function updateNpc(n: Npc, dt: number, heard: NoiseSample, ragdollSpeed: 
       if (n.timer <= 0) { n.state = 'panic'; n.timer = t.panicSeconds; n.fleeZ = fleeTarget(n.z, n.z, g); }
       return NPC_NONE;
   }
+}
+
+/** Seated and calm: count down to the next stroll (a random share of strollSeconds), then get up for it. */
+function planStroll(n: Npc, dt: number, g: NpcGeometry, rng: Rng | null): void {
+  const every = n.type.strollSeconds;
+  if (!rng || every <= 0 || n.type.sleeps) return;
+  if (Number.isNaN(n.strollT)) n.strollT = every * (STROLL_MIN_SHARE + rng.next());
+  n.strollT -= dt;
+  if (n.strollT > 0) return;
+  n.strollT = NaN; n.strolling = true;
+  n.fleeZ = rng.next() < 0.5 ? g.frontZ : g.rearZ;
+}
+/** Strolls start between this share and 1 + this share of strollSeconds after sitting down. */
+const STROLL_MIN_SHARE = 0.5;
+
+/** A stroll: out to the aisle and along it to fleeZ at walking pace; once there, back to the seat. */
+function stroll(n: Npc, dt: number, g: NpcGeometry, cfg: NpcConfig): void {
+  flee(n, dt, n.type.walkSpeed, g, cfg);
+  if (inAisle(n, g) && Math.abs(n.z - n.fleeZ) <= cfg.arriveDistance) n.strolling = false;
 }
 
 function startPanic(n: Npc, heard: NoiseSample, g: NpcGeometry): void {

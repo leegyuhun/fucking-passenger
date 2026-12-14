@@ -3,6 +3,7 @@
   "chestHeight": 1.0,
   "grab": { "reach": 1.4, "coneDeg": 55 },
   "passengerPreference": 0.6,
+  "situation": { "reach": 1.9, "coneDeg": 100 },
   "hit": { "reach": 1.2, "coneDeg": 60, "impulse": 5, "upFraction": 0.35, "maxSpeed": 7, "cooldownSeconds": 0.3, "swingSeconds": 0.22 },
   "hold": { "thirdForward": 0.5, "thirdHeight": 1.05, "firstForward": 0.55, "firstDown": 0.22, "firstSide": 0, "wallMargin": 0.1 },
   "holdPassenger": { "thirdForward": 0.62, "thirdHeight": 1.1, "firstForward": 0.85, "firstDown": 0.55, "firstSide": 0.42, "wallMargin": 0.12 },

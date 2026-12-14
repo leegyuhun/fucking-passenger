@@ -14,6 +14,10 @@ export const SHAPE_KINDS: readonly ShapeKind[] = ['box', 'cylinder', 'sphere', '
 /** One coloured primitive. size: scale (full extents); at: offset from the owner's origin; rotDeg: Euler angles. */
 export interface Part { shape: ShapeKind; size: Vec3; at: Vec3; rotDeg: Vec3; color: string }
 
+/** A liquid container (tag `liquid`): how big a puddle it leaves (1 = a full coffee pot), the puddle colour, and the
+ *  part that shows the liquid (hidden once it is empty; null when none shows). */
+export interface LiquidSpec { amount: number; color: string; contentsPart: number | null }
+
 /** How hard a thing flies when thrown and how it hits (tags `light` / `heavy`, otherwise normal). */
 export type Weight = 'light' | 'normal' | 'heavy';
 export const WEIGHTS: readonly Weight[] = ['light', 'normal', 'heavy'];
@@ -29,13 +33,16 @@ export interface ObjectType {
   parts: Part[];
   /** Present exactly when the type has the `breakable` tag. */
   break: BreakSpec | null;
+  /** Present exactly when the type has the `liquid` tag. */
+  liquid: LiquidSpec | null;
   /** Derived from the tags. */
   weight: Weight; loose: boolean;
 }
 
-/** Where an object starts: on a seat cushion, on the floor in front of that seat, or in the aisle beside the row. */
-export type Spot = 'seat' | 'floor' | 'aisle';
-export const SPOTS: readonly Spot[] = ['seat', 'floor', 'aisle'];
+/** Where an object starts: on a seat cushion, on the floor in front of that seat, in the aisle beside the row, or in
+ *  the overhead bin above the row (seat index = position along the bin, front to back). */
+export type Spot = 'seat' | 'floor' | 'aisle' | 'bin';
+export const SPOTS: readonly Spot[] = ['seat', 'floor', 'aisle', 'bin'];
 export type Side = 'left' | 'right';
 export interface Placement { type: string; row: number; side: Side; seat: number; spot: Spot; yawDeg: number }
 
@@ -68,6 +75,9 @@ export function placeObjects(cabin: Cabin, c: CabinConfig, cfg: ObjectsConfig): 
     const seatX = s * (c.aisleWidth / 2 + (p.seat + 0.5) * c.seatWidth), lift = halfHeight(type) + 0.01;
     const yaw = p.yawDeg * Math.PI / 180;
     if (p.spot === 'seat') return { id, type, x: seatX, y: c.seatHeight + lift, z: zMid, yaw };
+    if (p.spot === 'bin') {
+      return { id, type, x: s * (cabin.halfWidth - c.binDepth / 2), y: cabin.binShelfY + lift, z: cabin.rowZ[p.row] + (p.seat + 0.5) * c.seatPitch / c.seatsPerSide, yaw };
+    }
     if (p.spot === 'floor') return { id, type, x: seatX, y: lift, z: cabin.rowZ[p.row] - gap / 2, yaw };
     return { id, type, x: s * c.aisleWidth / 4, y: lift, z: zMid, yaw };
   });

@@ -39,12 +39,14 @@ Every tunable number and every game table is a JSON file in `data/` with a stric
    minimum) and checks every number is finite.
 
 Tables so far: `cabin`, `camera`, `controls`, `input`, `movement`, `quality`, `tutorial` (S0); `tags`, `objects`,
-`interaction`, `physics` (S1); `character`, `npcs` (S2). `objects` checks its tags against `tags` and its placements
-against `cabin`; `quality` checks its debris counts against `physics.piecePool`; `npcs` checks its placements against
-`cabin`, its looks and the seats `objects` already uses; `character` checks the mass shares add up.
+`interaction`, `physics` (S1); `character`, `npcs` (S2); `rules` (verbs and `trigger + tag → effects`), `liquids`,
+`bins` (S3; `tags` grew to the PRD 3.2 list plus `container` and `person`). `objects` checks its tags against `tags`,
+its liquid specs against the `liquid` tag and its placements against `cabin`; `quality` checks its debris counts
+against `physics.piecePool`; `npcs` checks its placements against `cabin`, its looks and the seats `objects` already
+uses, and its tags against `tags`; `character` checks the mass shares add up; `rules` checks every trigger (a verb or
+an event), tag, effect and noise exists, no pair twice, and every situation verb has a rule; `bins` checks its tags.
 
-Planned tables (PRD 3–7, created by the Sprint that first needs them): `verbs`, `rules` (`verb + tag → result`,
-S3; `tags` grows to the PRD 3.2 list there), more `objects` (S3/S5), more `npcs` types (S6), `systems` (S5), `start_conditions`, `missions`, `big_events` (S7),
+Planned tables (PRD 3–7, created by the Sprint that first needs them): more `objects` (S5), more `npcs` types (S6), `systems` (S5), `start_conditions`, `missions`, `big_events` (S7),
 `scoring` (S4), `suppression` (S6). Each one follows the four steps above, and its loader checks references across
 tables (a rule names an existing verb and tag, an object's tags exist, a mission names existing verbs/objects). With
 that in place a new object, NPC, mission or event works by adding data only (NFR-03).
@@ -54,7 +56,7 @@ that in place a new object, NPC, mission or event works by adding data only (NFR
 | File | Role |
 |---|---|
 | `src/sim/geom.ts` | boxes, segment/box hits, circle push-out, angles |
-| `src/sim/cabin.ts` | the economy section as boxes with solid / camera-blocking / fading flags |
+| `src/sim/cabin.ts` | the economy section as boxes with solid / camera-blocking / fading flags; bin shelves and one door per row and side |
 | `src/sim/movement.ts` | camera-relative walking, running, jumping, sliding, landing on seats |
 | `src/sim/camera.ts` | view defaults, look, 1st/3rd person poses, wall pull, see-through marking, fades |
 | `src/sim/input.ts` | floating stick, keys, presses, look drag, reset |
@@ -65,13 +67,19 @@ that in place a new object, NPC, mission or event works by adding data only (NFR
 | `src/sim/interact.ts` | grab / hit target pick, throw velocity and arc preview, punch impulse, break test, hold point, arm swing (S1) |
 | `src/sim/debris.ts` | physics settings type, debris piece slot, scale over life, burst velocity (S1) |
 | `src/sim/character.ts` | the 2.5-head character: part sizes and masses, pose → six part transforms, ragdoll joints, walk / seat / panic poses, get-up blend (S2) |
-| `src/sim/npc.ts` | passengers: types, placement, noise field, state machine (calm, surprised, panic, out, up), walking back to the seat, knock-out rules (S2) |
-| `src/physics/world.ts` | Rapier world: cabin colliders, object bodies, held object, throws, hits, breaking, piece pool; collision events (knock-outs) and the noise event ring (S1, S2) |
+| `src/sim/npc.ts` | passengers: types, placement, noise field, state machine (calm, surprised, panic, out, up), walking back to the seat, strolls, knock-out rules (S2, S3) |
+| `src/sim/rules.ts` | the rules engine: verbs, `trigger + tag → effects` lookup, the situation verb for a set of tags (S3) |
+| `src/sim/liquid.ts` | puddle pool (spread, slippery, dry), slip test, slip velocity and tumble (S3) |
+| `src/sim/situation.ts` | the situation button's pick: interest × facing × nearness (S3) |
+| `src/sim/bins.ts` | overhead-bin settings, inside-a-bin test, door swing (S3) |
+| `src/sim/rng.ts` | seeded random numbers passed into sim code (S3) |
+| `src/physics/world.ts` | Rapier world: cabin colliders, bin doors (open, tip out), object bodies, held object, throws, hits, breaking, piece pool; collision events (knock-outs) and the event ring (S1–S3) |
 | `src/physics/passengers.ts` | upright bodies and ragdolls of the passengers, grab / throw / knock-out / recovery, ragdoll cap (S2) |
 | `src/physics/groups.ts` | collision groups and collider owners |
 | `src/save/schema.ts` | save v1, migrations, strict parse |
 | `src/game/run.ts` | wires everything; the frame loop |
 | `src/game/scene.ts` | placeholder cabin meshes, lights, camera, 1st-person arms, opacity |
 | `src/game/character-view.ts` | the character model (player and passengers): parts, face per state, X eyes, circling stars, fading (S2) |
-| `src/game/objects-view.ts` | object models from their parts, debris pool entities, grab marker, throw-arc dots (S1) |
+| `src/game/objects-view.ts` | object models from their parts, debris pool entities, grab marker, throw-arc dots, liquid shown or not (S1, S3) |
+| `src/game/fixtures-view.ts` | bin doors (hinged, swinging up), puddle pool, the situation ring (S3) |
 | `src/game/hud.ts`, `input-dom.ts`, `settings-menu.ts`, `tutorial-card.ts`, `save-store.ts` | DOM and storage |

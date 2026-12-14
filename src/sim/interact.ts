@@ -2,6 +2,7 @@
 // press throws it along the arc shown while holding; hit punches the thing in front. Numbers: data/interaction.json.
 import { forward, segmentBox, type Box, type Vec3 } from './geom';
 import type { Weight } from './objects';
+import type { SituationConfig } from './situation';
 
 /** firstSide moves the 1st-person hold point to the right (a carried passenger hangs beside the view, not in it). */
 export interface HoldShape { thirdForward: number; thirdHeight: number; firstForward: number; firstDown: number; firstSide: number; wallMargin: number }
@@ -13,6 +14,8 @@ export interface InteractionConfig {
   /** A passenger's pick score is multiplied by this (below 1: a passenger wins over a thing at a similar spot — the
    *  most reactive target, PRD 3.1). */
   passengerPreference: number;
+  /** The situation button looks this far around (m) within coneDeg of the facing (src/sim/situation.ts). */
+  situation: SituationConfig;
   /** maxSpeed caps how fast a punch sends a light unbroken thing (the break check uses the full impulse). */
   hit: { reach: number; coneDeg: number; impulse: number; upFraction: number; maxSpeed: number; cooldownSeconds: number; swingSeconds: number };
   hold: HoldShape;

@@ -15,6 +15,11 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #9fd1fa; ove
   box-shadow: 0 3px 0 #1d2a44; padding: 0; -webkit-tap-highlight-color: transparent; }
 .hud-btn.big { background: #ffd23f; font-size: 18px; }
 .hud-btn.big .sub { font-size: 11px; font-weight: 800; opacity: 0.75; }
+/* Something to do nearby: the label names it (two lines at most) and the button glows (src/game/hud.ts setSituation). */
+.hud-btn.big strong { max-width: 84%; text-align: center; line-height: 1.1; word-break: keep-all; }
+.hud-btn.big.ready { background: #ffb703; animation: situation-glow 1.1s ease-in-out infinite; }
+.hud-btn.big.ready strong { font-size: 14px; }
+@keyframes situation-glow { 0%, 100% { box-shadow: 0 3px 0 #1d2a44, 0 0 0 0 rgba(255, 183, 3, 0.7); } 50% { box-shadow: 0 3px 0 #1d2a44, 0 0 0 9px rgba(255, 183, 3, 0); } }
 .hud-btn.top { border-radius: 14px; font-size: 14px; background: rgba(255, 255, 255, 0.9); }
 .hud-btn.holding { background: #ff8a3d; color: #fff; }
 .hud-btn.pressed { transform: translateY(2px); box-shadow: 0 1px 0 #1d2a44; }

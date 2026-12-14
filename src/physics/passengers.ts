@@ -142,6 +142,12 @@ export class Passengers {
     this.enforceCap(i);
   }
 
+  /** Sets the torso's spin of a knocked-out passenger (a slip tumbles them back). */
+  spin(i: number, w: Vec3): void {
+    if (!this.out[i] || this.frozen[i] || this.held === i) return;
+    this.bodies[i * PART_COUNT + TORSO].setAngvel(w, true);
+  }
+
   /** Adds velocity to a ragdoll (a punch on someone already down). */
   push(i: number, v: Vec3): void {
     if (!this.out[i] || this.held === i) return;

@@ -1,6 +1,6 @@
 import raw from '../../data/objects.json';
 import type { CabinConfig } from '../sim/cabin';
-import { SHAPE_KINDS, SPOTS, weightOf, type ObjectsConfig, type ObjectType, type Part, type Placement, type TagsConfig } from '../sim/objects';
+import { SHAPE_KINDS, SPOTS, weightOf, type LiquidSpec, type ObjectsConfig, type ObjectType, type Part, type Placement, type TagsConfig } from '../sim/objects';
 import { cabinConfig } from './cabin';
 import { tagsConfig } from './tags';
 import { arr, DataError, int, num, obj, oneOf, status, str, vec3, type Obj } from './check';
@@ -18,7 +18,7 @@ function part(v: unknown, l: string): Part {
 }
 
 function type(id: string, v: unknown, tagIds: Set<string>): ObjectType {
-  const l = `objects.types.${id}`, x = obj(v, l, ['name', 'tags', 'mass', 'collider', 'parts', 'break']);
+  const l = `objects.types.${id}`, x = obj(v, l, ['name', 'tags', 'mass', 'collider', 'parts', 'break', 'liquid']);
   const tags = arr(x, 'tags', l, 1).map((t, i) => {
     if (typeof t !== 'string' || !tagIds.has(t)) throw new DataError(`${l}.tags[${i}]: unknown tag ${String(t)}`);
     return t;
@@ -34,10 +34,17 @@ function type(id: string, v: unknown, tagIds: Set<string>): ObjectType {
     brk = { speed: num(b, 'speed', bl, 0.5, 50), pieces: arr(b, 'pieces', bl, 2).map((p, i) => part(p, `${bl}.pieces[${i}]`)) };
   }
   if (breakable !== (brk !== null)) throw new DataError(`${l}.break: expected pieces exactly when the type is breakable`);
+  let liquid: LiquidSpec | null = null;
+  if (x.liquid !== null) {
+    const ll = `${l}.liquid`, q: Obj = obj(x.liquid, ll, ['amount', 'color', 'contentsPart']), color = str(q, 'color', ll);
+    if (!COLOR.test(color)) throw new DataError(`${ll}.color: expected #rrggbb (lower case)`);
+    liquid = { amount: num(q, 'amount', ll, 0.05, 4), color, contentsPart: q.contentsPart === null ? null : int(q, 'contentsPart', ll, 0, parts.length - 1) };
+  }
+  if (tags.includes('liquid') !== (liquid !== null)) throw new DataError(`${l}.liquid: expected a liquid spec exactly when the type has the liquid tag`);
   return {
     id, name: str(x, 'name', l), tags, mass: num(x, 'mass', l, 0.05, 200),
     collider: { shape: oneOf(c, 'shape', cl, SHAPE_KINDS), size: vec3(c, 'size', cl, 0.02, 3) },
-    parts, break: brk, weight: weightOf(tags), loose: tags.includes('loose'),
+    parts, break: brk, liquid, weight: weightOf(tags), loose: tags.includes('loose'),
   };
 }
 

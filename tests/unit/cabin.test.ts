@@ -13,7 +13,9 @@ describe('S0 economy cabin', () => {
     expect(count('seat')).toBe(cfg.rows * cfg.seatsPerSide * 2);
     expect(count('seatBack')).toBe(cfg.rows * cfg.seatsPerSide * 2);
     expect(count('window')).toBe(cfg.rows * 2);
-    expect(count('bin')).toBe(2);
+    // Each side: a shelf and two end caps; one door per row per side.
+    expect(count('bin')).toBe(6);
+    expect(cabin.binDoors.length).toBe(cfg.rows * 2);
     expect(cabin.parts.every((p, i) => p.id === i)).toBe(true);
   });
   it('the aisle is open from the rear to the front for the player body', () => {

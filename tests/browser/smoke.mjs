@@ -1,13 +1,13 @@
 // Browser smoke check of the built game (npm run test:browser builds first). Headless Chromium with SwiftShader and
 // emulated touch: it is a functional check, not device or performance evidence. Screenshots go to
-// docs/sprints/sprint-002/evidence/ (git-ignored).
+// docs/sprints/sprint-003/evidence/ (git-ignored).
 import { chromium } from '@playwright/test';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { preview } from 'vite';
 
-const evidence = resolve(process.env.FP_EVIDENCE || 'docs/sprints/sprint-002/evidence');
+const evidence = resolve(process.env.FP_EVIDENCE || 'docs/sprints/sprint-003/evidence');
 await mkdir(evidence, { recursive: true });
 const server = await preview({ preview: { port: 0, host: '127.0.0.1' }, logLevel: 'silent' });
 const url = server.resolvedUrls.local[0];
@@ -55,6 +55,8 @@ try {
     await touchDrag(page, [90, 720], [90, 640], 2600);
     s = await snap();
     check(z0 - s.z > 2 && Math.abs(s.x) < 0.5, 'stick drag up walks up the aisle', `moved ${(z0 - s.z).toFixed(2)} m, x ${s.x.toFixed(2)}`);
+    // Step 1 needs 3 m walked in all; on a slow frame rate walk back down the aisle for the rest.
+    for (let k = 0; k < 3 && (await snap()).tutorial === 'move'; k++) await touchDrag(page, [90, 720], [90, 800], 1500, 40 + k);
     await page.waitForFunction(() => window.__fp.snapshot().tutorial === 'throw', null, { timeout: 15000 }).catch(() => {});
     s = await snap();
     check(s.tutorial === 'throw', 'walking finishes guide step 1 and shows step 2', s.tutorial);
@@ -91,7 +93,7 @@ try {
     await touchDrag(page, [90, 640], [90, 760], 3000, 4);
     clearInterval(watch); s = await snap(); cams.push(s);
     const out = cams.filter((v) => v.mode === 'third' && !(Math.abs(v.camera.x) < v.cabin.halfWidth && v.camera.y > 0 && v.camera.y < v.cabin.height && v.camera.z > 0 && v.camera.z < v.cabin.length));
-    check(out.length === 0 && cams.some((v) => v.pulled), 'walking back to the rear wall: the camera is pulled in and never leaves the cabin', `${cams.length} samples, pulled ${cams.filter((v) => v.pulled).length}`);
+    check(out.length === 0 && cams.some((v) => v.pulled), 'walking back to the rear wall: the camera is pulled in and never leaves the cabin', `${cams.length} samples, pulled ${cams.filter((v) => v.pulled).length}${out.length ? `, out ${JSON.stringify(out[0].camera)} player ${out[0].x.toFixed(2)},${out[0].z.toFixed(2)}` : ''}`);
     await page.screenshot({ path: `${evidence}/portrait-3p-rear-wall.png` });
     // Reload keeps the choice.
     await tapButton(page, 'view'); await waitMode(page, 'first');
@@ -172,7 +174,7 @@ try {
     check(s.npcs.thrown === 1 && Math.hypot(p1.x - p0.x, p1.z - p0.z) > 1.5 && p1.state === 'out', 'the throw sends the passenger flying; they are knocked out', `flew ${Math.hypot(p1.x - p0.x, p1.z - p0.z).toFixed(2)} m, ${p1.state}`);
     await page.screenshot({ path: `${evidence}/s2-knocked-out.png` });
     // Guide: step 1 (walk 3 m) was not finished yet; once it is, the throw already done counts at once.
-    await touchDrag(page, [90, 720], [90, 780], 2600, 90);
+    for (let k = 0; k < 4 && (await snap()).tutorial === 'move'; k++) await touchDrag(page, [90, 720], [90, k % 2 ? 640 : 800], 2000, 90 + k);
     await page.waitForFunction(() => window.__fp.snapshot().tutorial === 'bin', null, { timeout: 10000 }).catch(() => {});
     s = await snap();
     check(s.tutorial === 'bin', 'the thrown passenger counts for guide step 2 as soon as step 1 is done', s.tutorial);
@@ -181,6 +183,39 @@ try {
     s = await snap();
     check(s.npcs.panic + s.npcs.surprised > 0 || s.npcs.knockouts > 1, 'the noise surprised or panicked other passengers', `panic ${s.npcs.panic}, surprised ${s.npcs.surprised}`);
     await page.screenshot({ path: `${evidence}/s2-after.png` });
+    await ctx.close();
+  }
+  // ── S3: situation button, bins, coffee and slipping (portrait, fresh profile; __fp.place moves the player) ──
+  {
+    const { ctx, page, snap } = await open({ width: 390, height: 844 }, true);
+    await sleep(800);
+    const sit = async () => { await tapButton(page, 'situation'); await sleep(300); };
+    // Row 5: stand in the aisle facing the right-hand bin.
+    await page.evaluate(() => window.__fp.place(0, 6.3, -60)); await sleep(400);
+    let s = await snap();
+    check(s.situation.label === '짐칸 열기' && await page.locator('#btn-situation').evaluate((b) => b.classList.contains('ready')), 'next to a bin the situation button reads 짐칸 열기 and glows', s.situation.label);
+    await page.screenshot({ path: `${evidence}/s3-bin-ready.png` });
+    await sit(); await sleep(1200);
+    s = await snap();
+    check(s.binsOpened === 1 && s.npcs.knockouts >= 1, 'the button opens the bin; the luggage tips out onto the passenger below', `opened ${s.binsOpened}, knock-outs ${s.npcs.knockouts}`);
+    await page.screenshot({ path: `${evidence}/s3-bin-open.png` });
+    // Row 7: the coffee pot on the aisle seat; spill it into the aisle.
+    await page.evaluate(() => window.__fp.place(0, 7.5, -100)); await sleep(400);
+    s = await snap();
+    check(s.situation.label === '커피포트 쏟기', 'next to the coffee pot the button reads 커피포트 쏟기', s.situation.label);
+    const pot = s.situation.target;
+    await sit();
+    await page.waitForFunction((p) => window.__fp.snapshot().situation.target !== p, pot, { timeout: 5000 }).catch(() => {});
+    s = await snap();
+    check(s.puddles >= 1 && s.situation.target !== pot, 'spilling leaves a puddle in the aisle; the empty pot is not offered again', `puddles ${s.puddles}, now ${s.situation.label}`);
+    // Panic at the front: passengers run to the rear along the aisle, through the puddle.
+    await page.evaluate(() => window.__fp.place(0, 2.6, 90)); await sleep(300);
+    for (let k = 0; k < 3; k++) { await tapButton(page, 'hit'); await sleep(450); }
+    const slipped = await page.waitForFunction(() => window.__fp.snapshot().slips > 0, null, { timeout: 20000 }).then(() => true, () => false);
+    s = await snap();
+    check(slipped, 'a passenger running through the puddle slips and is knocked out (the first chain: coffee → slip)', `slips ${s.slips}, knock-outs ${s.npcs.knockouts}`);
+    await page.evaluate(() => window.__fp.place(0, 9.6, 0)); await sleep(300);
+    await page.screenshot({ path: `${evidence}/s3-slip.png` });
     await ctx.close();
   }
   // ── Landscape phone, first start ──

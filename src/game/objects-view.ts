@@ -39,6 +39,8 @@ export interface ObjectsView {
    *  show; cam: camera position. */
   update(w: PhysicsWorld, marker: boolean, mx: number, my: number, mz: number, arc: Float32Array, arcCount: number, time: number, cam: { x: number; y: number; z: number }): void;
   setShadows(on: boolean): void;
+  /** Shows or hides object i's liquid (its type's contents part), e.g. once it is spilled. */
+  setContents(i: number, visible: boolean): void;
 }
 
 export function buildObjectsView(app: Application, placed: readonly PlacedObject[], poolSize: number, arcPoints: number): ObjectsView {
@@ -103,6 +105,10 @@ export function buildObjectsView(app: Application, placed: readonly PlacedObject
         if (dots[i].enabled !== on) dots[i].enabled = on;
         if (on) dots[i].setLocalPosition(arc[i * 3], arc[i * 3 + 1], arc[i * 3 + 2]);
       }
+    },
+    setContents(i, visible) {
+      const c = placed[i].type.liquid?.contentsPart;
+      if (c !== null && c !== undefined) (objects[i].children[c] as Entity).enabled = visible;
     },
     setShadows(on) {
       for (const o of objects) for (const c of o.children) { const r = (c as Entity).render; if (r) r.castShadows = on; }

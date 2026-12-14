@@ -8,8 +8,9 @@ export interface MovementConfig {
   radius: number; height: number; stepUp: number; jumpSpeed: number; gravity: number; maxDeltaSeconds: number;
 }
 
-export interface Body { x: number; y: number; z: number; vy: number; heading: number; grounded: boolean }
-export const newBody = (x: number, z: number, heading: number): Body => ({ x, y: 0, z, vy: 0, heading, grounded: true });
+/** vx, vz: the horizontal velocity of the last step (it carries over only while sliding, see stepBody's grip). */
+export interface Body { x: number; y: number; z: number; vx: number; vy: number; vz: number; heading: number; grounded: boolean }
+export const newBody = (x: number, z: number, heading: number): Body => ({ x, y: 0, z, vx: 0, vy: 0, vz: 0, heading, grounded: true });
 
 export interface Wish { x: number; z: number; magnitude: number }
 
@@ -34,16 +35,22 @@ export function groundAt(b: Body, cfg: MovementConfig, solids: readonly { box: B
   return g;
 }
 
-/** One movement step. `jump`: a jump press waiting to be used (ignored in the air). `ceiling`: the head stops there. */
-export function stepBody(b: Body, wish: Wish, jump: boolean, dt: number, cfg: MovementConfig, solids: readonly { box: Box }[], ceiling: number): void {
+/** One movement step. `jump`: a jump press waiting to be used (ignored in the air). `ceiling`: the head stops there.
+ *  `grip` (1/s): how fast the velocity turns to the wished one; Infinity (normal floor) = at once, low = sliding on a
+ *  puddle (the body keeps going and the stick only slowly steers it). */
+export function stepBody(b: Body, wish: Wish, jump: boolean, dt: number, cfg: MovementConfig, solids: readonly { box: Box }[], ceiling: number, grip = Infinity): void {
   if (!Number.isFinite(dt) || dt <= 0) return;
   dt = Math.min(dt, cfg.maxDeltaSeconds);
+  let wx = 0, wz = 0;
   if (wish.magnitude > 0) {
     const speed = wish.magnitude >= cfg.runThreshold ? cfg.runSpeed : cfg.walkSpeed * (wish.magnitude / cfg.runThreshold);
-    b.x += wish.x / wish.magnitude * speed * dt;
-    b.z += wish.z / wish.magnitude * speed * dt;
+    wx = wish.x / wish.magnitude * speed; wz = wish.z / wish.magnitude * speed;
     b.heading = approachAngle(b.heading, Math.atan2(-wish.x, -wish.z), cfg.turnRate * dt);
   }
+  const k = Math.min(1, grip * dt);
+  b.vx += (wx - b.vx) * k; b.vz += (wz - b.vz) * k;
+  const sx = b.x, sz = b.z;
+  b.x += b.vx * dt; b.z += b.vz * dt;
   if (jump && b.grounded) { b.vy = cfg.jumpSpeed; b.grounded = false; }
   b.vy -= cfg.gravity * dt;
   b.y += b.vy * dt;
@@ -53,6 +60,8 @@ export function stepBody(b: Body, wish: Wish, jump: boolean, dt: number, cfg: Mo
     const bx = s.box;
     if (bx.y1 > b.y + cfg.stepUp && bx.y0 < b.y + cfg.height) pushCircleOut(b, cfg.radius, bx);
   }
+  // What a wall took away is lost (no sliding on through it).
+  b.vx = (b.x - sx) / dt; b.vz = (b.z - sz) / dt;
   const g = groundAt(b, cfg, solids);
   if (b.y <= g) { b.y = g; if (b.vy < 0) b.vy = 0; b.grounded = true; }
   else b.grounded = b.y - g < 1e-4;

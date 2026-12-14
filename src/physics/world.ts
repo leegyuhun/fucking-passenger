@@ -4,7 +4,8 @@
 // Breaking (FR-06): a breakable whose velocity changes by its break speed in one step, apart from gravity, is swapped
 // for its pre-split pieces. The decisions themselves are pure functions in src/sim/ (interact, debris).
 import RAPIER from '@dimforge/rapier3d-compat';
-import type { Cabin } from '../sim/cabin';
+import { BIN_DOOR_HALF_M, type Cabin } from '../sim/cabin';
+import { insideBin } from '../sim/bins';
 import { burstVelocity, pieceScale, pieceSlot, type PhysicsConfig } from '../sim/debris';
 import { mulQuat, quatFromEulerDeg, quatFromYaw, rotateVec, type Quat, type Vec3 } from '../sim/geom';
 import { breaks, impactDeltaV } from '../sim/interact';
@@ -31,6 +32,7 @@ export interface PlayerShape { radius: number; height: number }
  *  a ragdoll. Kept in a small ring; when it is full the oldest is overwritten (noise is approximate). */
 export { EV_BREAK, EV_KNOCKOUT, EV_LAND } from './groups';
 const EVENT_RING = 32;
+
 
 /** Passengers in the world: their bodies plus the knock-out rules. */
 export interface PeopleSetup extends PassengerSetup { knockout: KnockoutConfig }
@@ -91,11 +93,18 @@ export class PhysicsWorld {
   private readonly q2: Quat = { x: 0, y: 0, z: 0, w: 1 };
   private readonly queue = new RAPIER.EventQueue(true);
   private readonly owners = new Map<number, number>();
+  private readonly cabin: Cabin;
   private readonly knock: KnockoutConfig | null;
   /** Passenger bodies (null in a world without passengers). */
   readonly people: Passengers | null;
   /** Event ring for noise: read eventCount entries (oldest first) then call clearEvents. */
   readonly eventKind = new Uint8Array(EVENT_RING); readonly eventX = new Float32Array(EVENT_RING); readonly eventZ = new Float32Array(EVENT_RING);
+  /** The object an event is about (a break: the broken object), else -1. */
+  readonly eventObj = new Int16Array(EVENT_RING);
+  /** Overhead-bin doors (cabin.binDoors order): closed doors are static walls; open ones are gone. */
+  private readonly doorColliders: RAPIER.Collider[] = [];
+  readonly doorOpen: Uint8Array;
+  private readonly shelfY: number;
   eventCount = 0;
   private eventHead = 0;
 
@@ -110,6 +119,13 @@ export class PhysicsWorld {
         .setTranslation((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2)
         .setFriction(cfg.friction).setCollisionGroups(STATIC_GROUPS));
     }
+    for (const d of cabin.binDoors) {
+      this.doorColliders.push(this.world.createCollider(RAPIER.ColliderDesc.cuboid(BIN_DOOR_HALF_M, (d.y1 - d.y0) / 2, (d.z1 - d.z0) / 2)
+        .setTranslation(d.x, (d.y0 + d.y1) / 2, (d.z0 + d.z1) / 2).setFriction(cfg.friction).setCollisionGroups(STATIC_GROUPS)));
+    }
+    this.doorOpen = new Uint8Array(cabin.binDoors.length);
+    this.shelfY = cabin.binShelfY;
+    this.cabin = cabin;
     this.count = objects.length;
     this.types = objects.map((o) => o.type);
     this.pos = new Float32Array(this.count * 3); this.rot = new Float32Array(this.count * 4); this.state = new Uint8Array(this.count);
@@ -148,10 +164,33 @@ export class PhysicsWorld {
     this.people = people ? new Passengers(this.world, people, (h, c) => this.owners.set(h, c), (kind, x, z) => this.emit(kind, x, z), cfg.gravity) : null;
   }
 
+  /** Opens bin door k (its wall is gone). False when it was open already. */
+  openDoor(k: number): boolean {
+    if (this.doorOpen[k]) return false;
+    this.doorOpen[k] = 1;
+    this.doorColliders[k].setCollisionGroups(NO_GROUPS);
+    return true;
+  }
+  /** Every resting thing inside bin k tips out toward the aisle at outSpeed (plus up), counting as launched for `launch`
+   *  seconds. Returns how many. */
+  tipOut(k: number, outSpeed: number, up: number, launch: number): number {
+    const d = this.cabin.binDoors[k];
+    let n = 0;
+    for (let i = 0; i < this.count; i++) {
+      if (this.state[i] !== RESTING || !insideBin(d, this.shelfY, this.pos[i * 3], this.pos[i * 3 + 1], this.pos[i * 3 + 2])) continue;
+      this.v.x = -d.side * outSpeed; this.v.y = up; this.v.z = 0;
+      this.bodies[i].setLinvel(this.v, true);
+      this.prevVel[i * 3] = this.v.x; this.prevVel[i * 3 + 1] = this.v.y; this.prevVel[i * 3 + 2] = 0;
+      this.launched[i] = Math.max(this.launched[i], launch);
+      n++;
+    }
+    return n;
+  }
+
   /** Records a noise event. */
-  emit(kind: number, x: number, z: number): void {
+  emit(kind: number, x: number, z: number, object = -1): void {
     const i = (this.eventHead + this.eventCount) % EVENT_RING;
-    this.eventKind[i] = kind; this.eventX[i] = x; this.eventZ[i] = z;
+    this.eventKind[i] = kind; this.eventX[i] = x; this.eventZ[i] = z; this.eventObj[i] = object;
     if (this.eventCount < EVENT_RING) this.eventCount++; else this.eventHead = (this.eventHead + 1) % EVENT_RING;
   }
   /** Index into the event arrays of the n-th unread event (0 = oldest). */
@@ -332,7 +371,7 @@ export class PhysicsWorld {
     b.setEnabled(false);
     this.colliders[i].setCollisionGroups(NO_GROUPS);
     this.state[i] = BROKEN; this.broken++;
-    this.emit(EV_BREAK, p.x, p.z);
+    this.emit(EV_BREAK, p.x, p.z, i);
     const pieceMass = t.mass / brk.pieces.length;
     for (const part of brk.pieces) {
       const s = pieceSlot(this.pieceActive, this.pieceAge, this.debrisMax);

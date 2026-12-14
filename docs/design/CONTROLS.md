@@ -105,6 +105,24 @@ Portrait (one hand)                    Landscape (two hands)
 - Standing passengers block the player; seated ones sit inside the seat block. In 3rd person a passenger between the
   camera and the player (or the marked / held thing) turns see-through.
 
+## Situation button, liquids and bins (S3)
+
+- **상황 (E on PC).** The big button names what it would do now ("커피포트 쏟기", "짐칸 열기") and glows; an orange
+  ring marks the thing. It picks among everything within `interaction.situation.reach` that a situation verb applies
+  to (verbs in `data/rules.json`): the more interesting verb wins at a similar spot, and what is in front wins over what
+  is beside or behind (`src/sim/situation.ts`). A held liquid container comes first. Nothing near: "주변에 없음".
+- **Rules, not scripts.** What a verb or event does to a thing follows from its tags (`rules.json`): spill or break +
+  `liquid` → a puddle and the container is empty; open + `container` (the bins) → the door swings up and the luggage
+  tips out toward the aisle (launched: it knocks out whoever sits below); hit or slip + `person` → knocked out.
+- **Spill.** Pours onto the floor in front of the player; standing in the aisle, the puddle stays in the aisle where
+  people walk. An empty pot is not offered again.
+- **Puddles** spread, stay slippery for `liquids.lifeSeconds` and dry up. A walking or running passenger who steps in
+  one slips: feet forward, tumbling back, knocked out (and launched, so they can knock others over). The player
+  slides: on a puddle the stick only slowly steers (`liquids.playerGrip`).
+- **Strolls.** Calm passengers (not sleepers) now and then walk to an end of the aisle and back to their seat, so a
+  puddle in the aisle finds someone sooner or later.
+- Guide step 3 counts bins the player opens; step 4 counts anyone slipping.
+
 ## Never stuck
 
 Everything held (stick, keys, look drag, waiting presses) is released when the finger lifts or the pointer is
