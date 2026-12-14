@@ -341,7 +341,8 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
       const a = near ? cameraConfig.thirdPerson.fadeOpacity : 1;
       if (a !== npcAlpha[n.id]) { npcAlpha[n.id] = a; fadeCharacter(npcViews[n.id], a); }
     }
-    // Presses during the replay are dropped (nothing fires afterwards by surprise).
+    // Presses and look drags during the replay are dropped (nothing fires or jumps afterwards by surprise).
+    takeLook(input, drag);
     takePress(input, 'grab'); takePress(input, 'hit'); takePress(input, 'situation'); takePress(input, 'jump'); takePress(input, 'view');
     scoreHud.update(dt); hud.update(dt);
   }

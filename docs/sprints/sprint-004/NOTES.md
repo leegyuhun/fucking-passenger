@@ -47,3 +47,10 @@ Done when (ROADMAP): the play check "dopamine" — pending until the user plays 
 ## 남은 것 / Open
 - **Play check "도파민" pending** — the user asked to check everything at the end.
 - Highlights from the replay on the result screen: S6. Score saved per round / best score: S6 with rounds.
+
+## 리뷰 후 수정 / After review
+`/code-review` (medium) on the S4 commit found three problems, fixed in a follow-up commit:
+- A flying passenger's chain is already one past their knock-out, but `spread` added one more to what they hit, so
+  indirect multipliers ran a step high and the replay started a step early: parts now pass their chain on as is.
+- Look drags made during the replay were applied all at once afterwards (a camera jump): they are dropped now.
+- Hidden score pop-ups stayed rendered faintly (`display: flex` beat `[hidden]`): added to the `[hidden]` list.

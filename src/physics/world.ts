@@ -312,11 +312,11 @@ export class PhysicsWorld {
     return 1;
   }
   /** A launched thing that hits a loose object launches it too, one step further down the chain (a chain of hits can
-   *  reach a passenger). */
+   *  reach a passenger). A flying passenger's chain is already one past their own knock-out, so it passes on as is. */
   private spread(from: number, to: number): void {
     if (ownerKind(to) !== OWNER_OBJECT) return;
     const left = this.launchLeft(from), i = ownerIndex(to);
-    if (left > this.launched[i] && this.state[i] === RESTING) { this.launched[i] = left; this.chain[i] = Math.min(MAX_CHAIN, this.chainOf(from) + 1); }
+    if (left > this.launched[i] && this.state[i] === RESTING) { this.launched[i] = left; this.chain[i] = Math.min(MAX_CHAIN, this.chainOf(from) + (ownerKind(from) === OWNER_PART ? 0 : 1)); }
   }
 
   private uprightHit(j: number, other: number): void {

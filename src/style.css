@@ -79,4 +79,5 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #9fd1fa; ove
 
 /* [hidden] last and specific enough that no display rule above overrides it. */
 #game[hidden], #error[hidden], #stick[hidden], #toast[hidden], #hint[hidden], #settings-menu[hidden], #tutorial[hidden],
-#settings-menu .settings-main[hidden], #settings-menu .settings-confirm[hidden], #settings-menu .settings-item[hidden] { display: none; }
+#settings-menu .settings-main[hidden], #settings-menu .settings-confirm[hidden], #settings-menu .settings-item[hidden],
+#score-hud .popup[hidden], #score-hud .letterbox[hidden], #replay[hidden], #score .combo[hidden] { display: none; }
