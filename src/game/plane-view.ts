@@ -1,0 +1,95 @@
+// The rest of the plane on screen (S5, PRD 11 look): cockpit instruments (screens, the autopilot light that turns red
+// when it lets go, yokes that lean with the roll), the galley oven and coffee machine, toilet lids, the cargo hold's
+// cargo net, and the oxygen masks that drop over every row with the first breach. Presentation only.
+import { Color, Entity, StandardMaterial, type Application } from 'playcanvas';
+import type { Cabin, CabinConfig } from '../sim/cabin';
+
+// Presentation sizes (m), colours and timings.
+const YOKE = { column: 0.05, h: 0.22, bar: 0.32, grip: 0.06 }, SCREEN = { w: 0.32, h: 0.2, t: 0.02 }, LAMP = 0.07;
+const OVEN = { w: 0.5, h: 0.42, d: 0.04, y: 1.15 }, MASK = { size: 0.1, tube: 0.012, drop: 0.55, seconds: 0.5, sway: 0.15, swayHz: 1.3 };
+const NET = { bar: 0.03 };
+const C = {
+  screen: '#3dd6ff', screen2: '#7bd389', panel: '#11151f', yoke: '#22223b', grip: '#e63946', on: '#7bd389', off: '#ff3b30',
+  oven: '#c9ced8', ovenGlass: '#22223b', coffee: '#e63946', lid: '#f2f2f2', mask: '#ffd23f', tube: '#f5f5f5', net: '#ffb703',
+};
+const DEG = 180 / Math.PI;
+
+function mat(hex: string, glow = 0): StandardMaterial {
+  const n = parseInt(hex.slice(1), 16), c = new Color((n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255);
+  const m = new StandardMaterial(); m.diffuse = c; m.gloss = 0.35; m.useMetalness = true; m.metalness = 0;
+  if (glow > 0) { m.emissive = c; m.emissiveIntensity = glow; }
+  m.update();
+  return m;
+}
+function box(parent: Entity, m: StandardMaterial, sx: number, sy: number, sz: number, x: number, y: number, z: number, type = 'box'): Entity {
+  const e = new Entity('plane-part');
+  e.addComponent('render', { type, material: m, castShadows: false, receiveShadows: true });
+  e.setLocalScale(sx, sy, sz); e.setLocalPosition(x, y, z); parent.addChild(e);
+  return e;
+}
+
+export interface PlaneView {
+  /** autopilot: its light; roll (deg): the yokes lean; masksT: seconds since the masks dropped (-1: still up). */
+  update(autopilot: boolean, roll: number, masksT: number, time: number): void;
+}
+
+export function buildPlaneView(app: Application, cabin: Cabin, c: CabinConfig): PlaneView {
+  const root = new Entity('plane'); app.root.addChild(root);
+  const m = Object.fromEntries(Object.entries(C).map(([k, v]) => [k, mat(v, k === 'screen' || k === 'screen2' || k === 'on' || k === 'off' ? 0.9 : 0)])) as Record<keyof typeof C, StandardMaterial>;
+  // Cockpit: screens on the console top, a lamp for the autopilot, and the yokes.
+  const consoleZ = cabin.zMin + c.consoleDepth, top = c.consoleHeight;
+  for (const x of [-1.05, -0.45, 0.45, 1.05]) {
+    const s = box(root, m.panel, SCREEN.w + 0.04, SCREEN.h + 0.04, SCREEN.t, x, top + SCREEN.h / 2 + 0.05, consoleZ - 0.35);
+    s.setLocalEulerAngles(-20, 0, 0);
+    box(root, Math.abs(x) > 0.8 ? m.screen2 : m.screen, SCREEN.w, SCREEN.h, SCREEN.t, x, top + SCREEN.h / 2 + 0.05, consoleZ - 0.34).setLocalEulerAngles(-20, 0, 0);
+  }
+  const lampOn = box(root, m.on, LAMP, LAMP / 2, LAMP, 0, top + LAMP / 4, consoleZ - 0.15, 'cylinder');
+  const lampOff = box(root, m.off, LAMP, LAMP / 2, LAMP, 0, top + LAMP / 4, consoleZ - 0.15, 'cylinder'); lampOff.enabled = false;
+  const yokes: Entity[] = [];
+  for (const f of cabin.fixtures) {
+    if (f.kind !== 'yoke') continue;
+    const g = new Entity('yoke'); g.setLocalPosition(f.x, f.y - YOKE.h / 2, f.z); root.addChild(g);
+    box(g, m.yoke, YOKE.column, YOKE.h, YOKE.column, 0, 0, 0);
+    box(g, m.yoke, YOKE.bar, YOKE.column, YOKE.column, 0, YOKE.h / 2, 0);
+    for (const s of [-1, 1]) box(g, m.grip, YOKE.grip, YOKE.grip * 2, YOKE.grip, s * YOKE.bar / 2, YOKE.h / 2 + YOKE.grip / 2, 0);
+    yokes.push(g);
+  }
+  // Galley: an oven and a coffee machine in the cabinets' front faces.
+  const [g0, g1] = cabin.zones.galley, ovenX = cabin.halfWidth - c.counterDepth - OVEN.d / 2;
+  for (const side of [-1, 1]) {
+    box(root, m.oven, OVEN.d, OVEN.h, OVEN.w, side * ovenX, OVEN.y + OVEN.h / 2, (g0 + g1) / 2 - 0.4);
+    box(root, m.ovenGlass, OVEN.d + 0.005, OVEN.h * 0.6, OVEN.w * 0.75, side * ovenX, OVEN.y + OVEN.h / 2, (g0 + g1) / 2 - 0.4);
+    box(root, m.coffee, OVEN.d, OVEN.h * 0.7, OVEN.w * 0.6, side * ovenX, OVEN.y + OVEN.h * 0.35, (g0 + g1) / 2 + 0.45);
+  }
+  // Toilets: a lid on each bowl.
+  for (const p of cabin.parts) if (p.kind === 'toilet') {
+    const b = p.box;
+    box(root, m.lid, b.x1 - b.x0 + 0.02, 0.03, (b.z1 - b.z0) * 0.8, (b.x0 + b.x1) / 2, b.y1 + 0.015, b.z0 + (b.z1 - b.z0) * 0.45);
+  }
+  // Cargo hold: a cargo net across the back.
+  const k1 = cabin.zones.cargo[1];
+  for (let x = -cabin.halfWidth + 0.3; x < cabin.halfWidth; x += 0.35) box(root, m.net, NET.bar, c.cabinHeight - 0.3, NET.bar, x, (c.cabinHeight - 0.3) / 2, k1 - 0.6);
+  for (let y = 0.4; y < c.cabinHeight - 0.3; y += 0.4) box(root, m.net, cabin.halfWidth * 2 - 0.4, NET.bar, NET.bar, 0, y, k1 - 0.6);
+  // Oxygen masks: one per row and side over the seats, hidden until they drop.
+  const masks: Entity[] = [];
+  for (const z of cabin.rowZ) for (const side of [-1, 1]) {
+    const g = new Entity('mask'); g.setLocalPosition(side * (c.aisleWidth / 2 + c.seatWidth), c.cabinHeight - c.binHeight, z + c.seatDepth / 2); g.enabled = false; root.addChild(g);
+    box(g, m.tube, MASK.tube, MASK.drop, MASK.tube, 0, -MASK.drop / 2, 0, 'cylinder');
+    box(g, m.mask, MASK.size, MASK.size * 0.8, MASK.size, 0, -MASK.drop, 0, 'cone');
+    masks.push(g);
+  }
+  let shownOn = true, masksShown = false;
+  return {
+    update(autopilot, roll, masksT, time) {
+      if (autopilot !== shownOn) { shownOn = autopilot; lampOn.enabled = autopilot; lampOff.enabled = !autopilot; }
+      for (const y of yokes) y.setLocalEulerAngles(0, 0, -roll * 0.8);
+      if (masksT < 0) { if (masksShown) { masksShown = false; for (const g of masks) g.enabled = false; } return; }
+      if (!masksShown) { masksShown = true; for (const g of masks) g.enabled = true; }
+      const k = Math.min(1, masksT / MASK.seconds);
+      for (let i = 0; i < masks.length; i++) {
+        masks[i].setLocalScale(1, Math.max(0.01, k), 1);
+        masks[i].setLocalEulerAngles(Math.sin(time * MASK.swayHz * 2 * Math.PI + i) * MASK.sway * DEG, 0, 0);
+      }
+    },
+  };
+}

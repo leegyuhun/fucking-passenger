@@ -28,4 +28,5 @@ export const ownerKind = (code: number): number => Math.floor(code / (1 << OWNER
 export const ownerIndex = (code: number): number => code % (1 << OWNER_SHIFT);
 
 /** Noise events the physics world reports (see PhysicsWorld.emit). */
-export const EV_BREAK = 0, EV_KNOCKOUT = 1, EV_LAND = 2;
+/** Events: something broke; someone was knocked out; a ragdoll landed hard; something left through a breach (S5). */
+export const EV_BREAK = 0, EV_KNOCKOUT = 1, EV_LAND = 2, EV_GONE = 3;

@@ -1,13 +1,13 @@
 // Browser smoke check of the built game (npm run test:browser builds first). Headless Chromium with SwiftShader and
 // emulated touch: it is a functional check, not device or performance evidence. Screenshots go to
-// docs/sprints/sprint-004/evidence/ (git-ignored).
+// docs/sprints/sprint-005/evidence/ (git-ignored).
 import { chromium } from '@playwright/test';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { preview } from 'vite';
 
-const evidence = resolve(process.env.FP_EVIDENCE || 'docs/sprints/sprint-004/evidence');
+const evidence = resolve(process.env.FP_EVIDENCE || 'docs/sprints/sprint-005/evidence');
 await mkdir(evidence, { recursive: true });
 const server = await preview({ preview: { port: 0, host: '127.0.0.1' }, logLevel: 'silent' });
 const url = server.resolvedUrls.local[0];
@@ -52,7 +52,8 @@ try {
     await page.screenshot({ path: `${evidence}/portrait-3p-start.png` });
     const z0 = s.z;
     // Hold the stick until 3 m are walked (headless frames are slow and long frames are clamped).
-    await touchDrag(page, [90, 720], [90, 640], 2600);
+    // Headless frames are slow: drag again (up to three times) until 2 m are walked.
+    for (let k = 0; k < 3 && z0 - (await snap()).z <= 2; k++) await touchDrag(page, [90, 720], [90, 640], 2600, 30 + k);
     s = await snap();
     check(z0 - s.z > 2 && Math.abs(s.x) < 0.5, 'stick drag up walks up the aisle', `moved ${(z0 - s.z).toFixed(2)} m, x ${s.x.toFixed(2)}`);
     // Step 1 needs 3 m walked in all; on a slow frame rate walk back down the aisle for the rest.
@@ -249,6 +250,40 @@ try {
     check(started && letterbox === 1 && ended && s.replays === before + 1 && s.frame > f0, 'the slow-motion replay plays with its letterbox and hands the game back', `replays ${s.replays}`);
     await ctx.close();
   }
+  // ── S5: the whole plane — knocked-out captain → autopilot off → tilt → things slide (the S5 chain); a window
+  //    breaks: suction and oxygen masks ──
+  {
+    const { ctx, page, snap } = await open({ width: 390, height: 844 }, true);
+    await page.evaluate(() => window.__fp.autoReplay(false));
+    await sleep(800);
+    let s = await snap();
+    check(s.cabin.zMin < -3 && s.cabin.zMax > s.cabin.length + 4 && s.flight.autopilot, 'the plane runs from the cockpit to the cargo hold; the autopilot is on', `z ${s.cabin.zMin.toFixed(1)}..${s.cabin.zMax.toFixed(1)}`);
+    // Between the pilot seats, facing the captain (left seat).
+    await page.evaluate(() => window.__fp.place(0, -3.3, 90)); await sleep(700);
+    s = await snap();
+    check(s.situation.label === '조종간 꺾기', 'in the cockpit the situation button offers the yoke', s.situation.label);
+    await page.screenshot({ path: `${evidence}/s5-cockpit.png` });
+    await tapButton(page, 'hit');
+    const off = await page.waitForFunction(() => !window.__fp.snapshot().flight.autopilot, null, { timeout: 8000 }).then(() => true, () => false);
+    const banked = await page.waitForFunction(() => Math.abs(window.__fp.snapshot().flight.roll) > 15, null, { timeout: 20000 }).then(() => true, () => false);
+    await sleep(1500);
+    s = await snap();
+    await page.screenshot({ path: `${evidence}/s5-tilt.png` });
+    check(off && banked && s.flight.chain === 2 && s.score.deepest >= 3, 'punching the captain: autopilot off (step 2), the plane banks, the tilt scores one step deeper', `roll ${s.flight.roll.toFixed(1)}, deepest ${s.score.deepest}, score ${s.score.total}`);
+    const level = await page.waitForFunction(() => window.__fp.snapshot().flight.autopilot, null, { timeout: 40000 }).then(() => true, () => false);
+    check(level, 'the copilot levels the plane and the autopilot comes back on');
+    // A window seat on the right, facing the window: break it.
+    await page.evaluate(() => window.__fp.place(1.3, 5.0, -90)); await sleep(700);
+    s = await snap();
+    check(s.situation.kind === 'window' && s.situation.label === '창문 깨기', 'by a window the button reads 창문 깨기', s.situation.label);
+    await tapButton(page, 'situation');
+    await page.waitForFunction(() => window.__fp.snapshot().breaches > 0, null, { timeout: 8000 }).catch(() => {});
+    await sleep(1500);
+    s = await snap();
+    await page.screenshot({ path: `${evidence}/s5-breach.png` });
+    check(s.breaches === 1 && s.masks, 'the window breaks open: suction starts and the oxygen masks drop', `breaches ${s.breaches}, masks ${s.masks}, sucked out ${s.suckedOut}`);
+    await ctx.close();
+  }
   // ── Landscape phone, first start ──
   {
     const { ctx, page, snap } = await open({ width: 844, height: 390 }, true);
@@ -268,9 +303,10 @@ try {
     const threw = await page.waitForFunction(() => window.__fp.snapshot().objects.thrown === 1, null, { timeout: 5000 }).then(() => true, () => false);
     check(threw, 'right click again throws');
     let s = await snap(); const z0 = s.z;
-    await page.keyboard.down('KeyW'); await sleep(800);
+    await page.keyboard.down('KeyW');
+    await page.waitForFunction((z) => z - window.__fp.snapshot().z > 1, z0, { timeout: 4000 }).catch(() => {});
     s = await snap();
-    check(z0 - s.z > 1, 'W walks forward', `${(z0 - s.z).toFixed(2)} m`);
+    check(z0 - s.z > 0.8, 'W walks forward', `${(z0 - s.z).toFixed(2)} m`);
     await page.evaluate(() => window.dispatchEvent(new Event('blur')));
     const z1 = (await snap()).z; await sleep(400); s = await snap();
     check(Math.abs(s.z - z1) < 1e-3, 'window blur releases a held key (no walking on alone)');

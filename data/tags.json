@@ -15,6 +15,9 @@
     { "id": "wearable", "name": "입을 수 있음" },
     { "id": "edible", "name": "먹을 수 있음" },
     { "id": "container", "name": "수납함" },
-    { "id": "person", "name": "사람" }
+    { "id": "person", "name": "사람" },
+    { "id": "autopilot", "name": "자동조종" },
+    { "id": "window", "name": "창문" },
+    { "id": "pilot", "name": "조종사" }
   ]
 }

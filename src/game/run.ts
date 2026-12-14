@@ -1,7 +1,8 @@
 // The game: walk the economy cabin, switch 1st/3rd person, turn the phone (S0); grab, throw and hit loose and breakable
 // things (S1); passengers who get surprised, panic, run, get knocked out, fly as ragdolls and get up again (S2); the
 // rules engine, liquids and slipping, overhead bins and the situation button (S3); the chaos score, combo, indirect
-// damage, pop-ups, sound and the slow-motion replay of a long chain (S4).
+// damage, pop-ups, sound and the slow-motion replay of a long chain (S4); the whole plane (cockpit to cargo hold),
+// autopilot and tilt, turbulence and cabin pressure (S5).
 // Wires the pure sim (movement, camera, layout, input, interaction, passengers) and the physics world to PlayCanvas and
 // the DOM. The frame loop allocates nothing of its own (the physics engine returns small vectors when read).
 import { Application } from 'playcanvas';
@@ -13,8 +14,8 @@ import { newBody, stepBody, wishFromInput } from '../sim/movement';
 import { hitDeltaV, hitImpulse, hitImpulseScale, holdPoint, pickTarget, swing, throwArc, throwPitch, throwVelocity } from '../sim/interact';
 import { halfHeight, placeObjects, reachRadius } from '../sim/objects';
 import { blendParts, characterReach, flail, newPose as newBodyPose, PART_COUNT, poseParts, seatPose, standPose, startle } from '../sim/character';
-import { faceOf, knockOut, NoiseField, npcGeometry, NPC_GET_UP, placeNpcs, punchKnock, pushOutOfNpcs, standUpAt, updateNpc, type NoiseKind } from '../sim/npc';
-import { EV_BREAK, EV_KNOCKOUT, EV_LAND, initPhysics, PhysicsWorld, RESTING } from '../physics/world';
+import { cockpitGeometry, flying, faceOf, knockOut, NoiseField, npcGeometry, NPC_GET_UP, placeNpcs, punchKnock, pushOutOfNpcs, standUpAt, updateNpc, type NoiseKind } from '../sim/npc';
+import { EV_BREAK, EV_GONE, EV_KNOCKOUT, EV_LAND, initPhysics, PhysicsWorld, RESTING } from '../physics/world';
 import { RuleBook, situationLabel, type Rule, type Verb } from '../sim/rules';
 import { Puddles, slips, slipSpin, slipVelocity } from '../sim/liquid';
 import { pickSituation } from '../sim/situation';
@@ -29,6 +30,11 @@ import { ReplayBuffer, type Track } from '../sim/replay';
 import { scoringConfig } from '../data/scoring';
 import { installScoreHud } from './score-hud';
 import { installSfx } from './sfx';
+import { Breaches, Flight } from '../sim/flight';
+import { flightConfig } from '../data/flight';
+import { fixturesConfig } from '../data/fixtures';
+import { buildPlaneView } from './plane-view';
+import type { Fixture } from '../sim/cabin';
 import { Vec3 as PcVec3 } from 'playcanvas';
 import type { Part } from '../sim/objects';
 import type { Face } from '../sim/npc';
@@ -69,17 +75,25 @@ const POPUP_LIFT = 0.5, EVENT_Y = 0.9;
 // The replay camera stays this far inside the cabin walls, floor and ceiling (m).
 const REPLAY_MARGIN = 0.2, REPLAY_NEAR = 0.9;
 const NOISE_OF_EVENT: NoiseKind[] = [];
-NOISE_OF_EVENT[EV_BREAK] = 'break'; NOISE_OF_EVENT[EV_KNOCKOUT] = 'knockOut'; NOISE_OF_EVENT[EV_LAND] = 'land';
+NOISE_OF_EVENT[EV_BREAK] = 'break'; NOISE_OF_EVENT[EV_KNOCKOUT] = 'knockOut'; NOISE_OF_EVENT[EV_LAND] = 'land'; NOISE_OF_EVENT[EV_GONE] = 'breach';
+// While the plane is tilted past flightConfig.launchDeg, loose things keep counting as launched for this long (s).
+const TILT_LAUNCH_SECONDS = 0.5;
+// Chain depths stop here (the physics chain is a byte). Upright passengers are knocked off their feet where the
+// breach pulls at least this share of its full pull.
+const MAX_DEPTH = 250, SUCTION_KNOCK_SHARE = 0.35;
 
 /** Read-only state for browser checks (tests/browser/smoke.mjs). */
 export interface DebugSnapshot {
   frame: number; mode: ViewMode; orientation: Orientation; x: number; y: number; z: number; yawDeg: number;
-  cameraDistance: number; pulled: boolean; camera: { x: number; y: number; z: number }; cabin: { halfWidth: number; length: number; height: number }; faded: number; avatarOpacity: number; tutorial: string; save: string; layout: ControlLayout;
+  cameraDistance: number; pulled: boolean; camera: { x: number; y: number; z: number }; cabin: { halfWidth: number; length: number; height: number; zMin: number; zMax: number }; faded: number; avatarOpacity: number; tutorial: string; save: string; layout: ControlLayout;
   objects: { count: number; held: number; target: number; targetType: string; broken: number; thrown: number; pieces: number };
   /** Situation button: its label ('' when nothing is near) and target kind; puddles on the floor, bins opened, slips. */
   situation: { label: string; kind: string; target: number }; puddles: number; binsOpened: number; slips: number;
   /** Chaos score: total, running and best combo, deepest chain, incidents; whether a replay is playing and how many ran. */
   score: { total: number; combo: number; bestCombo: number; deepest: number; incidents: number }; replaying: boolean; replays: number;
+  /** The plane (S5): autopilot, attitude (deg), turbulence (0..1), the chain depth that tilted it; open breaches, oxygen
+   *  masks down, things gone through a breach. */
+  flight: { autopilot: boolean; roll: number; pitch: number; turbulence: number; chain: number }; breaches: number; masks: boolean; suckedOut: number;
   npcs: { count: number; held: number; out: number; surprised: number; panic: number; thrown: number; knockouts: number; ragdolls: number };
 }
 
@@ -93,6 +107,7 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
   const doc = document, cabin = buildCabin(cabinConfig), scene = buildScene(app, cabin, cc.player);
   const placed = placeObjects(cabin, cabinConfig, objectsConfig);
   const npcs = placeNpcs(cabin, cabinConfig, npcsConfig, cc.torso.depth), geo = npcGeometry(cabin, cabinConfig, FLEE_MARGIN);
+  const cockpitGeo = cockpitGeometry(cabin, cabinConfig, FLEE_MARGIN / 2), geoOf = (i: number) => (npcs[i].cockpit ? cockpitGeo : geo);
   const noise = new NoiseField(npcsConfig.noise);
   const store = browserStore(), channel = buildChannel();
   const opened = openSave(store, channel, () => defaultSave(qualityConfig.default, cameraConfig.firstPerson.fovDefault));
@@ -114,6 +129,15 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
   const aisleHalf = cabinConfig.aisleWidth / 2, doors = cabin.binDoors, doorT = new Float32Array(doors.length).fill(-1);
   const fixtures = buildFixturesView(app, doors, binsConfig, liquidsConfig.pool, liquidKinds.length ? liquidKinds : ['#6b3d1c']);
   let binsOpened = 0, slipCount = 0;
+  // The plane (S5): autopilot and tilt, turbulence, breaches; the cockpit, galley, toilets and hold on screen.
+  const flight = new Flight(flightConfig), breaches = new Breaches(flightConfig.breach), planeView = buildPlaneView(app, cabin, cabinConfig);
+  const gravity = { x: 0, y: 0, z: 0 }, pullV = { x: 0, y: 0, z: 0 };
+  // What the suction drags along: things the rules give `pull` for the suction event.
+  const pullable = new Uint8Array(placed.length);
+  for (let i = 0; i < placed.length; i++) rules.apply('suction', placed[i].type.tags, (r: Rule) => { if (r.effects.includes('pull')) pullable[i] = 1; });
+  const windowBroken = new Uint8Array(cabin.fixtures.length), outBefore = new Uint8Array(npcs.length);
+  let tilted = false, lurching = false, masksT = -1, skyT = 0, suckedOut = 0;
+  const suckField = (x: number, y: number, z: number, out: { x: number; y: number; z: number }) => breaches.pull(x, y, z, out);
   // Score (S4): incidents, pop-ups, sound; and the replay buffer of what was on screen (FR-10).
   const score = new Score(scoringConfig), scored: Scored = { points: 0, combo: 0, comboMultiplier: 1, indirectMultiplier: 1, depth: 1 };
   const scoreHud = installScoreHud(document, scoringConfig), sfx = installSfx(document), screenPt = new PcVec3(), worldPt = new PcVec3();
@@ -217,9 +241,11 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
   const spinV = { x: 0, y: 0, z: 0 }, ring = { x: 0, y: 0, z: 0, vertical: false };
   // Situation candidates: objects (0 …), bin doors (world.count …), passengers (after the doors); nearest points on the
   // floor plane, the verb each would get and its interest (0 = none).
-  const doorBase = world.count, npcBase = doorBase + doors.length, sitCount = npcBase + npcs.length;
+  // Fixtures (S5: yokes, the autopilot, windows) come last.
+  const doorBase = world.count, npcBase = doorBase + doors.length, sitCount = npcBase + npcs.length + cabin.fixtures.length;
   const sitX = new Float32Array(sitCount), sitZ = new Float32Array(sitCount), sitInterest = new Float32Array(sitCount);
   const sitVerb: (Verb | null)[] = new Array<Verb | null>(sitCount).fill(null);
+  const fixBase = sitCount - cabin.fixtures.length;
   let sitTarget = -1, sitText = '';
   let time = 0, target = -1, arcCount = 0, hitCooldown = 0, punchT = Infinity, throwT = Infinity, holding = false;
   app.on('update', (dt: number) => {
@@ -235,7 +261,15 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
     pushOutOfNpcs(body, movementConfig.radius, npcs, NPC_PUSH_RADIUS);
     const px = body.x, pz = body.z;
     // On a puddle the player slides: the velocity only slowly follows the stick.
-    const grip = body.grounded && puddles.slipperyAt(body.x, body.z) ? liquidsConfig.playerGrip : Infinity;
+    let grip = body.grounded && puddles.slipperyAt(body.x, body.z) ? liquidsConfig.playerGrip : Infinity;
+    // A tilted plane and the suction of a breach push the player too (sliding, like on a puddle).
+    if (body.grounded && flight.tilt() >= flightConfig.playerSlideDeg) {
+      body.vx += gravity.x * flightConfig.playerShare * dt; body.vz += gravity.z * flightConfig.playerShare * dt; grip = liquidsConfig.playerGrip;
+    }
+    if (breaches.active() > 0) {
+      breaches.pull(body.x, body.y + 1, body.z, pullV);
+      if (pullV.x !== 0 || pullV.z !== 0) { body.vx += pullV.x * flightConfig.breach.playerShare * dt; body.vz += pullV.z * flightConfig.breach.playerShare * dt; grip = liquidsConfig.playerGrip; }
+    }
     stepBody(body, wish, takePress(input, 'jump'), dt, movementConfig, cabin.solids, cabin.height, grip);
     const moved = Math.hypot(body.x - px, body.z - pz);
     walked += moved; stride += moved;
@@ -261,6 +295,7 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
     for (let k = 0; k < doorAlpha.length; k++) {
       const a = fadeToward(doorAlpha[k], doorOcc[k] === 1 && !world.doorOpen[k], dt, cameraConfig);
       if (a !== doorAlpha[k]) { doorAlpha[k] = a; fixtures.setDoorOpacity(k, a); }
+      if (a < 1) fadedCount++;
     }
     interact(dt);
     situation();
@@ -271,15 +306,22 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
     posePlayer(wish.magnitude);
     scene.fpArms.enabled = mode === 'first';
     cam.setLocalPosition(pose.x, pose.y, pose.z);
-    cam.setLocalEulerAngles(pose.pitch * DEG, pose.yaw * DEG, 0);
+    // The camera leans with part of the roll; turbulence shakes it (unless shake is off in the settings).
+    const shake = prefs.shake ? 1 : 0;
+    cam.setLocalEulerAngles((pose.pitch + flight.shake(0) * shake) * DEG, (pose.yaw + flight.shake(1) * shake) * DEG, flight.cameraRoll() * DEG);
     if (cam.camera && cam.camera.fov !== pose.fovDeg) cam.camera.fov = pose.fovDeg;
     world.setPlayer(body.x, body.y, body.z);
+    plane(dt);
     world.advance(dt);
     for (const n of npcs) npcViews[n.id].setParts(people.partPos, people.partRot, n.id * PART_COUNT);
     const showMarker = markerAt();
     objectsView.update(world, showMarker, marker.x, marker.y, marker.z, arc, arcCount, time, pose);
     for (let k = 0; k < doorT.length; k++) if (doorT[k] >= 0) doorT[k] += dt;
     fixtures.update(doorT, puddles, ringAt(), time);
+    if (masksT >= 0) masksT += dt;
+    skyT += dt * flightConfig.cloudSpeed;
+    scene.setSky(skyT, flight.roll);
+    planeView.update(flight.autopilot, flight.roll, masksT, time);
     hud.update(dt);
     guide.update(dt);
     score.step(dt);
@@ -333,7 +375,7 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
     // The camera swings along the aisle (the cabin is too narrow to circle): x stays over the aisle.
     const x = Math.max(-aisleHalf - m, Math.min(aisleHalf + m, replay.x + Math.sin(replay.angle) * c.distance));
     const y = Math.max(m, Math.min(cabin.height - m, replay.y + c.height));
-    const z = Math.max(m, Math.min(cabin.length - m, replay.z + Math.cos(replay.angle) * c.distance));
+    const z = Math.max(cabin.zMin + m, Math.min(cabin.zMax - m, replay.z + Math.cos(replay.angle) * c.distance));
     cam.setLocalPosition(x, y, z); cam.lookAt(replay.x, replay.y, replay.z);
     // Heads right at the camera turn see-through.
     for (const n of npcs) {
@@ -384,7 +426,71 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
     });
   }
   const clampX = (x: number) => Math.max(-cabin.halfWidth + liquidsConfig.radius / 2, Math.min(cabin.halfWidth - liquidsConfig.radius / 2, x));
-  const clampZ = (z: number) => Math.max(liquidsConfig.radius / 2, Math.min(cabin.length - liquidsConfig.radius / 2, z));
+  const clampZ = (z: number) => Math.max(cabin.zMin + liquidsConfig.radius / 2, Math.min(cabin.zMax - liquidsConfig.radius / 2, z));
+
+  /** Carries out the rules of `trigger` on fixture f (S5): bank the plane, switch the autopilot off, break a window. */
+  function onFixture(trigger: string, f: Fixture): number {
+    return rules.apply(trigger, fixturesConfig[f.kind].tags, (r: Rule) => {
+      for (const e of r.effects) {
+        if (e === 'bank') flight.yank(f.x < 0 ? -1 : 1, 1, rng);
+        else if (e === 'autopilotOff') flight.disengage(1, rng);
+        else if (e === 'breach' && !windowBroken[f.id]) {
+          windowBroken[f.id] = 1; breaches.open(f.x, f.y, f.z, 1); scene.breakWindow(f.part);
+          if (masksT < 0) masksT = 0;
+          incident('breach', 1, f.x, f.y, f.z); sfx.crash();
+        }
+      }
+      if (r.noise) noise.add(r.noise, f.x, f.z);
+    });
+  }
+
+  /** The plane's systems for this frame (S5): the autopilot holds while a pilot flies; with nobody flying it drifts
+   *  into a bank. Gravity follows the tilt; a hard tilt launches loose things and throws standing passengers over;
+   *  turbulence kicks things up; breaches pull things (and people) toward them. */
+  function plane(dt: number): void {
+    let pilots = 0;
+    for (const n of npcs) if (flying(n)) pilots++;
+    const kicks = flight.step(dt, pilots, rng);
+    flight.gravity(physicsConfig.gravity, gravity);
+    world.setGravity(gravity.x, gravity.y, gravity.z);
+    const tilt = flight.tilt(), depth = Math.min(MAX_DEPTH, flight.chain + 1);
+    if (tilt >= flightConfig.launchDeg) {
+      if (!tilted) incident('tilt', depth, body.x, body.y + EVENT_Y, body.z);
+      world.launchLoose(TILT_LAUNCH_SECONDS, depth);
+    }
+    tilted = tilt >= flightConfig.launchDeg;
+    // A lurch (the tilt passing stumbleDeg, strong turbulence starting) throws everyone standing over.
+    const lurch = tilt >= flightConfig.stumbleDeg || flight.turbulence >= flightConfig.turbulence.stumbleAt;
+    if (lurch && !lurching) {
+      for (const n of npcs) {
+        if (n.seated || n.state === 'out' || n.state === 'up' || people.held === n.id) continue;
+        const s = Math.hypot(gravity.x, gravity.z) || 1;
+        vel.x = gravity.x / s * npcsConfig.knockout.hitSpeed * 0.5; vel.z = gravity.z / s * npcsConfig.knockout.hitSpeed * 0.5; vel.y = npcsConfig.knockout.hitUp * 0.5;
+        if (onPerson('lurch', n.id, vel, null, depth + 1)) incident('knockOut', depth, n.x, EVENT_Y, n.z);
+      }
+    }
+    lurching = lurch;
+    if (kicks > 0) world.kick(kicks, flightConfig.turbulence.kickSpeed * flight.turbulence, rng);
+    breaches.step(dt);
+    if (breaches.active() === 0) return;
+    let bd = 1;
+    for (let s = 0; s < breaches.left.length; s++) if (breaches.left[s] > 0) bd = Math.max(bd, breaches.depth[s]);
+    world.suck(dt, pullable, Math.min(MAX_DEPTH, bd + 1), suckField);
+    for (const n of npcs) {
+      const i = n.id;
+      if (people.held === i || n.cockpit) continue;
+      people.torso(i, tmp);
+      breaches.pull(tmp.x, tmp.y, tmp.z, pullV);
+      if (pullV.x === 0 && pullV.y === 0 && pullV.z === 0) continue;
+      if (n.state === 'out') { pullV.x *= dt; pullV.y *= dt; pullV.z *= dt; people.push(i, pullV); continue; }
+      // Close to the hole the pull takes them off their feet.
+      if (Math.hypot(pullV.x, pullV.y, pullV.z) < flightConfig.breach.pull * SUCTION_KNOCK_SHARE || n.state === 'up') continue;
+      const s = Math.hypot(pullV.x, pullV.y, pullV.z);
+      vel.x = pullV.x / s * npcsConfig.knockout.hitSpeed; vel.y = npcsConfig.knockout.hitUp * 0.5; vel.z = pullV.z / s * npcsConfig.knockout.hitSpeed;
+      posePassenger(i, time); people.setPose(i, npcPos, npcRot);
+      if (onPerson('suction', i, vel, null, Math.min(MAX_DEPTH, bd + 2))) incident('knockOut', Math.min(MAX_DEPTH, bd + 1), n.x, EVENT_Y, n.z);
+    }
+  }
 
   /** The situation button (PRD 3.1): the most interesting thing nearby a situation verb applies to; a held liquid
    *  container comes first (spill it where you stand). A press carries the verb out through the rules. */
@@ -411,10 +517,14 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
         const c = npcBase + n.id, v = n.state === 'out' ? null : rules.situationVerb(n.type.tags);
         sitVerb[c] = v; sitInterest[c] = v ? v.situation!.interest : 0; sitX[c] = n.x; sitZ[c] = n.z;
       }
+      for (const f of cabin.fixtures) {
+        const c = fixBase + f.id, v = windowBroken[f.id] ? null : rules.situationVerb(fixturesConfig[f.kind].tags);
+        sitVerb[c] = v; sitInterest[c] = v ? v.situation!.interest : 0; sitX[c] = f.x; sitZ[c] = f.z;
+      }
       pick = pickSituation(body.x, body.z, facing, sitX, sitZ, sitInterest, sitCount, ic.situation);
     }
     sitTarget = pick;
-    const text = pick < 0 ? '' : situationLabel(sitVerb[pick]!, pick < doorBase ? placed[pick].type.name : pick < npcBase ? binsConfig.name : npcs[pick - npcBase].type.name);
+    const text = pick < 0 ? '' : situationLabel(sitVerb[pick]!, pick < doorBase ? placed[pick].type.name : pick < npcBase ? binsConfig.name : pick < fixBase ? npcs[pick - npcBase].type.name : fixturesConfig[cabin.fixtures[pick - fixBase].kind].name);
     if (text !== sitText) { sitText = text; hud.setSituation(text || null); }
     if (!takePress(input, 'situation')) return;
     if (pick < 0) { hud.toast(HUD_TEXT.nothingNear); return; }
@@ -429,6 +539,7 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
       if (Math.abs(body.x) <= aisleHalf) fx = Math.max(-aisleHalf, Math.min(aisleHalf, fx)) * AISLE_SPILL_SHARE;
       if (onObject(verb, pick, fx, fz, 2) > 0 && verb === 'spill') incident('spill', 1, fx, EVENT_Y, fz);
     } else if (pick < npcBase) onBin(verb, pick - doorBase);
+    else if (pick >= fixBase) onFixture(verb, cabin.fixtures[pick - fixBase]);
     else onPerson(verb, pick - npcBase, punchKnock(facing, npcsConfig.knockout, vel), null, 2);
   }
 
@@ -441,6 +552,10 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
     } else if (p < npcBase) {
       const d = doors[p - doorBase];
       ring.x = d.x - d.side * 0.02; ring.y = (d.y0 + d.y1) / 2; ring.z = sitZ[p]; ring.vertical = true;
+    } else if (p >= fixBase) {
+      const f = cabin.fixtures[p - fixBase];
+      ring.x = f.x; ring.y = f.y; ring.z = f.z; ring.vertical = f.kind === 'window';
+      if (ring.vertical) ring.x -= Math.sign(f.x) * 0.03;
     } else {
       people.head(p - npcBase, ring); ring.y += cc.headRadius; ring.vertical = false;
     }
@@ -476,6 +591,7 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
       noise.add(NOISE_OF_EVENT[kind], ex, ez);
       if (kind === EV_BREAK && o >= 0) { incident('break', depth, ex, world.pos[o * 3 + 1], ez); sfx.crash(); onObject('break', o, ex, ez, depth + 1); }
       else if (kind === EV_KNOCKOUT) incident('knockOut', depth, ex, EVENT_Y, ez);
+      else if (kind === EV_GONE) { suckedOut++; incident('suckedOut', depth, ex, EVENT_Y, ez); }
     }
     world.clearEvents();
     noise.step(dt);
@@ -483,10 +599,15 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
       const i = n.id;
       // The physics world knocked them out (an impact, a grab): the ragdoll has taken over.
       if (people.out[i] && n.state !== 'out') knockOut(n);
+      // Someone just went down: rules for the knocked out (a pilot on the yoke: the autopilot lets go, one step on).
+      if (n.state === 'out' && !outBefore[i]) rules.apply('knockedOut', n.type.tags, (r: Rule) => {
+        for (const e of r.effects) if (e === 'autopilotOff' && flight.disengage(Math.min(MAX_DEPTH, people.chain[i]), rng)) noise.add('lurch', n.x, n.z);
+      });
+      outBefore[i] = n.state === 'out' ? 1 : 0;
       if (n.state === 'out') { people.torso(i, tmp); n.x = tmp.x; n.z = tmp.z; }
       noise.sample(n.x, n.z, heard);
       lastX[i] = n.x; lastZ[i] = n.z;
-      if (updateNpc(n, dt, heard, people.held === i ? Infinity : people.torsoSpeed[i], geo, npcsConfig, rng) === NPC_GET_UP) getUp(i);
+      if (updateNpc(n, dt, heard, people.held === i ? Infinity : people.torsoSpeed[i], geoOf(i), npcsConfig, rng) === NPC_GET_UP) getUp(i);
       // A walker stepping on a puddle slips (rules: slip + person), feet first and tumbling back. Their speed is what
       // this frame's walk moved them.
       if (slipGrace[i] > 0) slipGrace[i] -= dt;
@@ -544,7 +665,7 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
     // The torso's up axis, flattened: the way the head points while lying.
     const ux = 2 * (qx * qy - qw * qz), uz = 2 * (qy * qz + qw * qx);
     const yaw = Math.hypot(ux, uz) > 1e-3 ? Math.atan2(-ux, -uz) : npcs[i].yaw;
-    standUpAt(npcs[i], snapPos[b * 3], snapPos[b * 3 + 2], yaw, geo);
+    standUpAt(npcs[i], snapPos[b * 3], snapPos[b * 3 + 2], yaw, geoOf(i));
     slipGrace[i] = liquidsConfig.slip.graceSeconds;
     people.recover(i);
     posePassenger(i, time);
@@ -634,10 +755,11 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
   (window as unknown as { __fp: { snapshot(): DebugSnapshot; object(i: number): unknown; npc(i: number): unknown; parts(i: number): number[]; place(x: number, z: number, yawDeg: number): void; puddle(i: number): unknown; replayNow(): void; autoReplay(on: boolean): void } }).__fp = {
     snapshot: () => ({
       frame, mode, orientation, x: body.x, y: body.y, z: body.z, yawDeg: look.yaw * DEG, cameraDistance: pose.distance, pulled: pose.pulled,
-      camera: { x: pose.x, y: pose.y, z: pose.z }, cabin: { halfWidth: cabin.halfWidth, length: cabin.length, height: cabin.height },
+      camera: { x: pose.x, y: pose.y, z: pose.z }, cabin: { halfWidth: cabin.halfWidth, length: cabin.length, height: cabin.height, zMin: cabin.zMin, zMax: cabin.zMax },
+      flight: { autopilot: flight.autopilot, roll: flight.roll, pitch: flight.pitch, turbulence: flight.turbulence, chain: flight.chain }, breaches: breaches.active(), masks: masksT >= 0, suckedOut,
       faded: fadedCount, avatarOpacity: avatarAlpha, tutorial: guide.step(), save: opened.status, layout,
       objects: { count: world.count, held: world.held, target, targetType: target < 0 ? '' : target < world.count ? world.types[target].id : 'passenger', broken: world.broken, thrown: world.thrown, pieces: world.activePieces() },
-      situation: { label: sitText, kind: sitTarget < 0 ? '' : sitTarget < doorBase ? placed[sitTarget].type.id : sitTarget < npcBase ? 'bin' : 'passenger', target: sitTarget },
+      situation: { label: sitText, kind: sitTarget < 0 ? '' : sitTarget < doorBase ? placed[sitTarget].type.id : sitTarget < npcBase ? 'bin' : sitTarget < fixBase ? 'passenger' : cabin.fixtures[sitTarget - fixBase].kind, target: sitTarget },
       puddles: puddles.active.reduce((a, x) => a + x, 0), binsOpened, slips: slipCount,
       score: { total: score.total, combo: score.combo, bestCombo: score.bestCombo, deepest: score.deepest, incidents: score.incidents }, replaying: replay.active, replays,
       npcs: {
@@ -654,7 +776,7 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
     autoReplay: (on: boolean) => { autoReplay = on; },
     replayNow: () => { replay.pending = true; replay.x = body.x; replay.y = body.y + EVENT_Y; replay.z = body.z; },
     puddle: (i: number) => ({ x: puddles.x[i], z: puddles.z[i], r: puddles.radius(i), active: puddles.active[i] }),
-    npc: (i: number) => { const n = npcs[i]; people.torso(i, tmp); return { type: n.type.id, state: n.state, seated: n.seated, strolling: n.strolling, strollT: +n.strollT.toFixed(1), out: people.out[i], x: tmp.x, y: tmp.y, z: tmp.z }; },
+    npc: (i: number) => { const n = npcs[i]; people.torso(i, tmp); return { cockpit: n.cockpit, type: n.type.id, state: n.state, seated: n.seated, strolling: n.strolling, strollT: +n.strollT.toFixed(1), out: people.out[i], x: tmp.x, y: tmp.y, z: tmp.z }; },
   };
   app.once('destroy', () => { world.dispose(); scoreHud.dispose(); sfx.dispose(); disposeInput(); disposeSettings(); hud.dispose(); guide.dispose(); removeEventListener('resize', relayout); });
 }

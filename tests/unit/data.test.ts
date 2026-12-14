@@ -17,11 +17,13 @@ import { validateRules } from '../../src/data/rules';
 import { validateLiquids } from '../../src/data/liquids';
 import { validateBins } from '../../src/data/bins';
 import { validateScoring } from '../../src/data/scoring';
+import { validateFlight } from '../../src/data/flight';
+import { validateFixtures } from '../../src/data/fixtures';
 
 const VALIDATORS: Record<string, (v: unknown) => unknown> = {
   cabin: validateCabin, camera: validateCamera, character: validateCharacter, npcs: validateNpcs, controls: validateControls, input: validateInput, interaction: validateInteraction, movement: validateMovement,
   objects: validateObjects, physics: validatePhysics, quality: validateQuality, tags: validateTags, tutorial: validateTutorial,
-  rules: validateRules, liquids: validateLiquids, bins: validateBins, scoring: validateScoring,
+  rules: validateRules, liquids: validateLiquids, bins: validateBins, scoring: validateScoring, flight: validateFlight, fixtures: validateFixtures,
 };
 const RAW = import.meta.glob('../../data/*.json', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;
 const TABLES = Object.fromEntries(Object.entries(RAW).map(([path, text]) => [path.slice(path.lastIndexOf('/') + 1, -5), text]));
@@ -117,5 +119,23 @@ describe('data tables', () => {
     expect(() => validateScoring(d)).toThrow(/slip/);
     const e = read('scoring'); e.indirectLabel = '간접';
     expect(() => validateScoring(e)).toThrow(/\{n\}/);
+  });
+  it('flight, fixtures, zone placements and pilots keep their rules (S5)', () => {
+    const a = read('flight'); a.drift.rollDegMin = 50;
+    expect(() => validateFlight(a)).toThrow(/rollDegMin/);
+    const b = read('flight'); b.breach.exitRadius = 9;
+    expect(() => validateFlight(b)).toThrow(/exitRadius/);
+    const c = read('fixtures'); c.types.window.tags = ['nope'];
+    expect(() => validateFixtures(c)).toThrow(/unknown tag/);
+    const d = read('fixtures'); delete d.types.yoke;
+    expect(() => validateFixtures(d)).toThrow(/yoke/);
+    const e = read('objects'); e.zonePlacements[0].zone = 'wing';
+    expect(() => validateObjects(e)).toThrow(/zone/);
+    const f = read('npcs'); f.pilots[1].seat = 0;
+    expect(() => validateNpcs(f)).toThrow(/already taken/);
+    const g = read('npcs'); g.pilots[0].type = 'ordinary';
+    expect(() => validateNpcs(g)).toThrow(/pilot tag/);
+    const h = read('cabin'); h.doorHeight = 2.6;
+    expect(() => validateCabin(h)).toThrow(/doorHeight/);
   });
 });

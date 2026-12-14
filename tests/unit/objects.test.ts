@@ -18,7 +18,7 @@ describe('objects', () => {
       { type: 'bottle', row: 2, side: 'left' as const, seat: 0, spot: 'seat' as const, yawDeg: 0 },
       { type: 'bottle', row: 2, side: 'right' as const, seat: 2, spot: 'floor' as const, yawDeg: 0 },
       { type: 'bottle', row: 2, side: 'right' as const, seat: 0, spot: 'aisle' as const, yawDeg: 90 },
-    ] };
+    ], zonePlacements: [] };
     const [seat, floor, aisle] = placeObjects(cabin, c, cfg), h = halfHeight(objectsConfig.types.bottle);
     expect(seat.x).toBeCloseTo(-(c.aisleWidth / 2 + c.seatWidth / 2)); expect(seat.y).toBeCloseTo(c.seatHeight + h + 0.01);
     expect(seat.z).toBeGreaterThan(cabin.rowZ[2]); expect(seat.z).toBeLessThan(cabin.rowZ[2] + c.seatDepth);

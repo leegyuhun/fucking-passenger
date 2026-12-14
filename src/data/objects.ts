@@ -1,6 +1,7 @@
 import raw from '../../data/objects.json';
 import type { CabinConfig } from '../sim/cabin';
-import { SHAPE_KINDS, SPOTS, weightOf, type LiquidSpec, type ObjectsConfig, type ObjectType, type Part, type Placement, type TagsConfig } from '../sim/objects';
+import { SHAPE_KINDS, SPOTS, weightOf, type LiquidSpec, type ObjectsConfig, type ObjectType, type Part, type Placement, type TagsConfig, type ZonePlacement } from '../sim/objects';
+import { ZONES, type Zone } from '../sim/cabin';
 import { cabinConfig } from './cabin';
 import { tagsConfig } from './tags';
 import { arr, DataError, int, num, obj, oneOf, status, str, vec3, type Obj } from './check';
@@ -50,7 +51,7 @@ function type(id: string, v: unknown, tagIds: Set<string>): ObjectType {
 
 /** Types reference tags (data/tags.json); placements reference types and seats of the cabin (data/cabin.json). */
 export function validateObjects(v: unknown, tags: TagsConfig = tagsConfig, cabin: CabinConfig = cabinConfig): ObjectsConfig {
-  const L = 'objects', o = obj(v, L, ['status', 'types', 'placements']);
+  const L = 'objects', o = obj(v, L, ['status', 'types', 'placements', 'zonePlacements']);
   status(o, L);
   const tagIds = new Set(tags.tags.map((t) => t.id));
   const rawTypes = obj(o.types, `${L}.types`, Object.keys(o.types ?? {}));
@@ -69,6 +70,15 @@ export function validateObjects(v: unknown, tags: TagsConfig = tagsConfig, cabin
       seat: int(x, 'seat', l, 0, cabin.seatsPerSide - 1), spot: oneOf(x, 'spot', l, SPOTS), yawDeg: num(x, 'yawDeg', l, -360, 360),
     };
   });
-  return { types, placements };
+  const half = cabin.aisleWidth / 2 + cabin.seatsPerSide * cabin.seatWidth;
+  const zoneLength: Record<Zone, number> = { cockpit: cabin.cockpitLength, galley: cabin.galleyLength, economy: Infinity, toilets: cabin.toiletLength, cargo: cabin.cargoLength };
+  const zonePlacements = arr(o, 'zonePlacements', L).map((p, i): ZonePlacement => {
+    const l = `${L}.zonePlacements[${i}]`, x = obj(p, l, ['type', 'zone', 'x', 'z', 'y', 'yawDeg']);
+    const t = str(x, 'type', l);
+    if (!(t in types)) throw new DataError(`${l}.type: unknown object type ${t}`);
+    const zone = oneOf(x, 'zone', l, ZONES);
+    return { type: t, zone, x: num(x, 'x', l, -half, half), z: num(x, 'z', l, 0, zoneLength[zone]), y: num(x, 'y', l, 0, cabin.cabinHeight - 0.3), yawDeg: num(x, 'yawDeg', l, -360, 360) };
+  });
+  return { types, placements, zonePlacements };
 }
 export const objectsConfig = validateObjects(raw);

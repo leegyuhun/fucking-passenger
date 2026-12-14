@@ -26,7 +26,7 @@ function type(id: string, v: unknown, tagIds: Set<string>): NpcType {
 
 /** Placements reference types, looks and seats of the cabin, and must not take a seat an object sits on. */
 export function validateNpcs(v: unknown, cabin: CabinConfig = cabinConfig, objects: ObjectsConfig = objectsConfig, tags: TagsConfig = tagsConfig): NpcConfig {
-  const L = 'npcs', o = obj(v, L, ['status', 'types', 'looks', 'placements', 'noise', 'knockout', 'rest', 'getUpSeconds', 'turnRate', 'arriveDistance', 'ragdoll', 'landSpeed']);
+  const L = 'npcs', o = obj(v, L, ['status', 'types', 'looks', 'placements', 'pilots', 'noise', 'knockout', 'rest', 'getUpSeconds', 'turnRate', 'arriveDistance', 'ragdoll', 'landSpeed']);
   status(o, L);
   const rawTypes = obj(o.types, `${L}.types`, Object.keys(o.types ?? {}));
   const types: Record<string, NpcType> = {};
@@ -46,6 +46,16 @@ export function validateNpcs(v: unknown, cabin: CabinConfig = cabinConfig, objec
     taken.add(key);
     return r;
   });
+  const seatsTaken = new Set<number>();
+  const pilots = arr(o, 'pilots', L).map((p, i) => {
+    const l = `${L}.pilots[${i}]`, x = obj(p, l, ['type', 'look', 'seat']), t = str(x, 'type', l);
+    if (!(t in types)) throw new DataError(`${l}.type: unknown passenger type ${t}`);
+    if (!types[t].tags.includes('pilot')) throw new DataError(`${l}.type: ${t} needs the pilot tag`);
+    const seat = int(x, 'seat', l, 0, 1);
+    if (seatsTaken.has(seat)) throw new DataError(`${l}.seat: pilot seat ${seat} is already taken`);
+    seatsTaken.add(seat);
+    return { type: t, look: int(x, 'look', l, 0, looks.length - 1), seat };
+  });
   const nl = `${L}.noise`, n = obj(o.noise, nl, ['radius', 'seconds', 'capacity', 'amount']);
   const al = `${nl}.amount`, a = obj(n.amount, al, NOISE_KINDS);
   const amount = Object.fromEntries(NOISE_KINDS.map((k) => [k, num(a, k, al, 0, 10)])) as Record<NoiseKind, number>;
@@ -53,7 +63,7 @@ export function validateNpcs(v: unknown, cabin: CabinConfig = cabinConfig, objec
   const rl = `${L}.rest`, r = obj(o.rest, rl, ['speed', 'seconds']);
   const gl = `${L}.ragdoll`, g = obj(o.ragdoll, gl, ['linearDamping', 'angularDamping', 'friction', 'restitution']);
   return {
-    types, looks, placements,
+    types, looks, placements, pilots,
     noise: { radius: num(n, 'radius', nl, 0.5, 30), seconds: num(n, 'seconds', nl, 0.1, 30), capacity: int(n, 'capacity', nl, 1, 256), amount },
     knockout: {
       launchSeconds: num(k, 'launchSeconds', kl, 0.1, 10), minSpeed: num(k, 'minSpeed', kl, 0.1, 30), momentum: num(k, 'momentum', kl, 0.1, 1000), hitSpeed: num(k, 'hitSpeed', kl, 0, 30),

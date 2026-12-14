@@ -1,7 +1,7 @@
 // Objects (pure): tags, object types and where they are placed in the economy section. Every object is data
 // (data/tags.json, data/objects.json): a new grabbable / throwable / breakable thing is added there only (NFR-03).
 // Sizes are full extents in metres; an object's origin is the centre of its collider.
-import type { Cabin, CabinConfig } from './cabin';
+import type { Cabin, CabinConfig, Zone } from './cabin';
 import type { Vec3 } from './geom';
 
 export interface TagInfo { id: string; name: string }
@@ -46,7 +46,11 @@ export const SPOTS: readonly Spot[] = ['seat', 'floor', 'aisle', 'bin'];
 export type Side = 'left' | 'right';
 export interface Placement { type: string; row: number; side: Side; seat: number; spot: Spot; yawDeg: number }
 
-export interface ObjectsConfig { types: Record<string, ObjectType>; placements: Placement[] }
+/** A placement outside the seat rows (S5): zone, x across the plane, z from the zone's front, y the top of what it
+ *  stands on (floor 0, a counter, the console, another suitcase). */
+export interface ZonePlacement { type: string; zone: Zone; x: number; z: number; y: number; yawDeg: number }
+
+export interface ObjectsConfig { types: Record<string, ObjectType>; placements: Placement[]; zonePlacements: ZonePlacement[] }
 
 export interface PlacedObject { id: number; type: ObjectType; x: number; y: number; z: number; yaw: number }
 
@@ -67,10 +71,14 @@ export function reachRadius(t: ObjectType): number {
   return t.collider.shape === 'sphere' ? s.x / 2 : Math.max(s.x, s.y, s.z) / 2;
 }
 
-/** World positions for the placements (seat index 0 is the aisle seat). */
+/** World positions for the placements (seat index 0 is the aisle seat), then the zone placements. */
 export function placeObjects(cabin: Cabin, c: CabinConfig, cfg: ObjectsConfig): PlacedObject[] {
   const gap = c.seatPitch - c.seatDepth - c.backThickness;
-  return cfg.placements.map((p, id) => {
+  const zoned = cfg.zonePlacements.map((p, k): PlacedObject => {
+    const type = cfg.types[p.type];
+    return { id: cfg.placements.length + k, type, x: p.x, y: p.y + halfHeight(type) + 0.01, z: cabin.zones[p.zone][0] + p.z, yaw: p.yawDeg * Math.PI / 180 };
+  });
+  return cfg.placements.map((p, id): PlacedObject => {
     const type = cfg.types[p.type], s = p.side === 'left' ? -1 : 1, zMid = cabin.rowZ[p.row] + c.seatDepth / 2;
     const seatX = s * (c.aisleWidth / 2 + (p.seat + 0.5) * c.seatWidth), lift = halfHeight(type) + 0.01;
     const yaw = p.yawDeg * Math.PI / 180;
@@ -80,5 +88,5 @@ export function placeObjects(cabin: Cabin, c: CabinConfig, cfg: ObjectsConfig): 
     }
     if (p.spot === 'floor') return { id, type, x: seatX, y: lift, z: cabin.rowZ[p.row] - gap / 2, yaw };
     return { id, type, x: s * c.aisleWidth / 4, y: lift, z: zMid, yaw };
-  });
+  }).concat(zoned);
 }

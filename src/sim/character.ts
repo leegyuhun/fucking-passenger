@@ -7,8 +7,9 @@
 import { mulQuat, rotateVec, type Quat, type Vec3 } from './geom';
 
 export interface Look { skin: string; hair: string; shirt: string; pants: string; hairStyle: HairStyle }
-export type HairStyle = 'short' | 'long' | 'bald' | 'bun';
-export const HAIR_STYLES: readonly HairStyle[] = ['short', 'long', 'bald', 'bun'];
+/** cap: short hair under a pilot's cap (S5). */
+export type HairStyle = 'short' | 'long' | 'bald' | 'bun' | 'cap';
+export const HAIR_STYLES: readonly HairStyle[] = ['short', 'long', 'bald', 'bun', 'cap'];
 
 export interface CharacterConfig {
   headRadius: number; neckGap: number;

@@ -3,6 +3,7 @@
 // debris pieces. Fixed-rate steps with an accumulator. No browser globals: unit tests run it in Node.
 // Breaking (FR-06): a breakable whose velocity changes by its break speed in one step, apart from gravity, is swapped
 // for its pre-split pieces. The decisions themselves are pure functions in src/sim/ (interact, debris).
+import type { Rng } from '../sim/rng';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { BIN_DOOR_HALF_M, type Cabin } from '../sim/cabin';
 import { insideBin } from '../sim/bins';
@@ -11,7 +12,7 @@ import { mulQuat, quatFromEulerDeg, quatFromYaw, rotateVec, type Quat, type Vec3
 import { breaks, impactDeltaV } from '../sim/interact';
 import { impactKnock, impactKnocksOut, type KnockoutConfig } from '../sim/npc';
 import type { ObjectType, Part, PlacedObject } from '../sim/objects';
-import { EV_BREAK, EV_KNOCKOUT, NO_GROUPS, OBJECT_GROUPS, OBJECT_HELD, OBJECT_NO_PLAYER, OWNER_OBJECT, OWNER_PART, OWNER_UPRIGHT, owner, ownerIndex, ownerKind, PIECE_GROUPS, PLAYER_GROUPS, STATIC_GROUPS } from './groups';
+import { EV_BREAK, EV_GONE, EV_KNOCKOUT, NO_GROUPS, OBJECT_GROUPS, OBJECT_HELD, OBJECT_NO_PLAYER, OWNER_OBJECT, OWNER_PART, OWNER_UPRIGHT, owner, ownerIndex, ownerKind, PIECE_GROUPS, PLAYER_GROUPS, STATIC_GROUPS } from './groups';
 import { Passengers, type PassengerSetup } from './passengers';
 import { PART_COUNT } from '../sim/character';
 
@@ -24,13 +25,16 @@ export function initPhysics(): Promise<void> {
 
 
 /** Object states. */
+/** Gravity changes smaller than this (m/s², summed over axes) do not wake sleeping things. Turbulence kicks are mostly
+ *  up, this much of the speed sideways. Things being sucked toward a breach count as launched this long (s). */
+const GRAVITY_EPS = 0.05, KICK_SIDE = 0.6, SUCK_LAUNCH = 0.5;
 export const RESTING = 0, HELD = 1, BROKEN = 2;
 
 export interface PlayerShape { radius: number; height: number }
 
 /** Events the game turns into noise (src/sim/npc.ts NoiseField): a break, a knock-out by an impact, a hard landing of
  *  a ragdoll. Kept in a small ring; when it is full the oldest is overwritten (noise is approximate). */
-export { EV_BREAK, EV_KNOCKOUT, EV_LAND } from './groups';
+export { EV_BREAK, EV_GONE, EV_KNOCKOUT, EV_LAND } from './groups';
 const EVENT_RING = 32;
 /** Chain depths stop counting here (they fit a byte). */
 const MAX_CHAIN = 250;
@@ -263,6 +267,60 @@ export class PhysicsWorld {
     }
     if (t.loose) b.applyImpulse({ x: impulse.x * scale, y: impulse.y * scale, z: impulse.z * scale }, true);
     return false;
+  }
+
+  /** Gravity in the cabin's frame (S5: the plane tilts). Things lying still wake when it turns. */
+  setGravity(x: number, y: number, z: number): void {
+    const g = this.world.gravity;
+    if (Math.abs(g.x - x) + Math.abs(g.y - y) + Math.abs(g.z - z) < GRAVITY_EPS) return;
+    this.world.gravity = { x, y, z };
+    for (let i = 0; i < this.count; i++) if (this.state[i] === RESTING && this.types[i].loose) this.bodies[i].wakeUp();
+    this.people?.wakeAll();
+  }
+
+  /** Every loose thing at rest counts as launched for `seconds` at chain depth `chain` (a hard tilt sets them going). */
+  launchLoose(seconds: number, chain: number): void {
+    for (let i = 0; i < this.count; i++) {
+      if (this.state[i] !== RESTING || !this.types[i].loose || this.launched[i] >= seconds) continue;
+      this.launched[i] = seconds; this.chain[i] = Math.min(MAX_CHAIN, chain);
+    }
+  }
+
+  /** Turbulence: `n` random loose things jump (up to `speed` m/s, mostly up). */
+  kick(n: number, speed: number, rng: Rng): void {
+    for (let k = 0; k < n; k++) {
+      const i = Math.floor(rng.next() * this.count);
+      if (this.state[i] !== RESTING || !this.types[i].loose) continue;
+      const b = this.bodies[i], v = b.linvel(), s = speed * (0.5 + rng.next() / 2);
+      b.setLinvel({ x: v.x + (rng.next() - 0.5) * s * KICK_SIDE, y: v.y + s, z: v.z + (rng.next() - 0.5) * s * KICK_SIDE }, true);
+    }
+  }
+
+  /** Suction toward breaches: `field` gives the pull (m/s²) at a point and the breach a thing is close enough to
+   *  leave through (-1: none). Things that can be pulled (`pullable`) speed up toward it; those at a breach leave the
+   *  plane (an EV_GONE event at chain depth `depth`). Returns how many left. */
+  suck(dt: number, pullable: Uint8Array, depth: number, field: (x: number, y: number, z: number, out: Vec3) => number): number {
+    let gone = 0;
+    for (let i = 0; i < this.count; i++) {
+      if (this.state[i] !== RESTING || !pullable[i]) continue;
+      const k = i * 3, exit = field(this.pos[k], this.pos[k + 1], this.pos[k + 2], this.v);
+      if (exit >= 0) { this.remove(i, depth); gone++; continue; }
+      if (this.v.x === 0 && this.v.y === 0 && this.v.z === 0) continue;
+      const b = this.bodies[i], lv = b.linvel();
+      b.setLinvel({ x: lv.x + this.v.x * dt, y: lv.y + this.v.y * dt, z: lv.z + this.v.z * dt }, true);
+      if (this.launched[i] < SUCK_LAUNCH) { this.launched[i] = SUCK_LAUNCH; this.chain[i] = Math.min(MAX_CHAIN, depth); }
+    }
+    return gone;
+  }
+
+  /** Object i leaves the plane (through a breach): gone without pieces. */
+  private remove(i: number, depth: number): void {
+    const p = this.bodies[i].translation();
+    this.bodies[i].setEnabled(false);
+    this.colliders[i].setCollisionGroups(NO_GROUPS);
+    this.state[i] = BROKEN; this.broken++;
+    if (this.held === i) this.held = -1;
+    this.emit(EV_GONE, p.x, p.z, i, depth);
   }
 
   /** Advances by dt (fixed steps; leftover time carries over, at most maxSubSteps per call). */

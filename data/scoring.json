@@ -5,7 +5,10 @@
     "knockOut": { "points": 150, "label": "기절!" },
     "slip": { "points": 120, "label": "미끄덩!" },
     "binOpen": { "points": 30, "label": "짐칸 오픈!" },
-    "spill": { "points": 20, "label": "쏟았다!" }
+    "spill": { "points": 20, "label": "쏟았다!" },
+    "tilt": { "points": 200, "label": "기우뚱!" },
+    "breach": { "points": 250, "label": "슈우욱!" },
+    "suckedOut": { "points": 80, "label": "창밖으로!" }
   },
   "comboSeconds": 3,
   "comboLevels": [
@@ -16,7 +19,15 @@
   ],
   "indirect": [1, 2, 3],
   "indirectLabel": "간접 피해 ×{n}",
-  "slowMo": { "minDepth": 4, "replaySeconds": 1.2, "speed": 0.5, "cooldownSeconds": 8, "orbitDegPerSecond": 25, "distance": 2.6, "height": 1.3 },
+  "slowMo": {
+    "minDepth": 4,
+    "replaySeconds": 1.2,
+    "speed": 0.5,
+    "cooldownSeconds": 8,
+    "orbitDegPerSecond": 25,
+    "distance": 2.6,
+    "height": 1.3
+  },
   "replay": { "seconds": 3, "sampleHz": 30 },
   "popup": { "seconds": 1.1, "risePx": 46, "pool": 10 }
 }

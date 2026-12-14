@@ -151,6 +151,14 @@ export class Passengers {
     this.bodies[i * PART_COUNT + TORSO].setAngvel(w, true);
   }
 
+  /** Wakes every ragdoll that is not frozen (gravity turned: the plane tilts). */
+  wakeAll(): void {
+    for (let i = 0; i < this.count; i++) {
+      if (!this.out[i] || this.frozen[i]) continue;
+      for (let p = 0; p < PART_COUNT; p++) this.bodies[i * PART_COUNT + p].wakeUp();
+    }
+  }
+
   /** Adds velocity to a ragdoll (a punch on someone already down). */
   push(i: number, v: Vec3): void {
     if (!this.out[i] || this.held === i) return;

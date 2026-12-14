@@ -2,7 +2,7 @@
 // it happened: 1 = the player's own doing, 2+ = set off by something else) × the combo multiplier (incidents less than
 // comboSeconds apart keep the combo going: ×1 → ×2 → ×3 → ×5). Numbers and labels: data/scoring.json.
 
-export const SCORE_EVENTS = ['break', 'knockOut', 'slip', 'binOpen', 'spill'] as const;
+export const SCORE_EVENTS = ['break', 'knockOut', 'slip', 'binOpen', 'spill', 'tilt', 'breach', 'suckedOut'] as const;
 export type ScoreEvent = typeof SCORE_EVENTS[number];
 
 export interface ScoringConfig {

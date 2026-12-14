@@ -9,6 +9,8 @@ import type { Face } from '../sim/npc';
 // Face and model proportions (fractions of the head radius / limb size): presentation only.
 const EYE_X = 0.36, EYE_Y = 0.12, EYE_Z = -0.9, PUPIL = 0.17, BROW_Y = 0.46, MOUTH_Y = -0.42;
 const STAR_COUNT = 3, STAR_SIZE = 0.13, STAR_ORBIT = 0.32, STAR_LIFT = 0.18, STAR_SPIN_HZ = 0.7;
+/** Pilot's cap colours (S5). */
+const CAP = { navy: '#1d2a44', gold: '#ffd23f' };
 const INK = '#26202a', WHITE = '#ffffff', STAR = '#ffd60a', SHOE = '#3a2c2a';
 
 const shared = new Map<string, StandardMaterial>();
@@ -85,6 +87,14 @@ export function buildCharacter(app: Application, parent: Entity, c: CharacterCon
   else for (const s of [-1, 1]) head.addChild(prim('sphere', hair, 0.4 * r, 0.6 * r, 0.7 * r, s * 0.9 * r, 0.1 * r, 0.35 * r, false, 'tuft'));
   if (look.hairStyle === 'long') head.addChild(prim('capsule', hair, 1.9 * r, 0.75 * r, 0.7 * r, 0, -0.25 * r, 0.6 * r, true, 'hair-back'));
   if (look.hairStyle === 'bun') head.addChild(prim('sphere', hair, 0.75 * r, 0.75 * r, 0.75 * r, 0, 1.0 * r, 0.4 * r, true, 'bun'));
+  if (look.hairStyle === 'cap') {
+    // Pilot's cap: navy crown, gold band, black peak over the eyes.
+    const navy = material(CAP.navy, own), gold = material(CAP.gold, own);
+    head.addChild(prim('cylinder', navy, 2.25 * r, 0.7 * r, 2.25 * r, 0, 0.85 * r, 0.05 * r, true, 'cap'));
+    head.addChild(prim('cylinder', gold, 2.18 * r, 0.16 * r, 2.18 * r, 0, 0.58 * r, 0.05 * r, false, 'cap-band'));
+    head.addChild(prim('box', ink, 1.3 * r, 0.08 * r, 0.7 * r, 0, 0.52 * r, -1.05 * r, false, 'cap-peak'));
+    head.addChild(prim('sphere', gold, 0.3 * r, 0.3 * r, 0.12 * r, 0, 0.9 * r, -1.08 * r, false, 'cap-badge'));
+  }
   // Face (toward -z).
   const eyes: Entity[] = [], lids: Entity[] = [], xs: Entity[] = [], brows: Entity[] = [];
   for (const s of [-1, 1]) {

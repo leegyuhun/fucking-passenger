@@ -1,0 +1,26 @@
+{
+  "status": "PROVISIONAL",
+  "autopilot": { "pilotReactSeconds": 2.5, "reengageSeconds": 2 },
+  "drift": { "rollDegMin": 24, "rollDegMax": 34, "pitchDeg": -6, "degPerSecond": 12 },
+  "recoverDegPerSecond": 9,
+  "yank": { "rollDeg": 36, "seconds": 3, "turbulence": 0.8, "turbulenceSeconds": 3 },
+  "slideBoost": 2.2,
+  "launchDeg": 14,
+  "stumbleDeg": 16,
+  "playerSlideDeg": 12,
+  "playerShare": 0.45,
+  "cameraRollShare": 0.35,
+  "turbulence": {
+    "meanGapSeconds": 70,
+    "firstSeconds": 40,
+    "seconds": 5,
+    "strength": 0.55,
+    "kickHz": 4,
+    "kickSpeed": 1.4,
+    "stumbleAt": 0.7,
+    "shakeDeg": 1.6,
+    "shakeHz": 9
+  },
+  "breach": { "slots": 4, "radius": 3.6, "pull": 32, "exitRadius": 0.5, "seconds": 14, "playerShare": 0.35 },
+  "cloudSpeed": 0.22
+}

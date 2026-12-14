@@ -138,6 +138,24 @@ Portrait (one hand)                    Landscape (two hands)
   `cooldownSeconds`.
 - Guide step 5 completes on a 3 combo.
 
+## The whole plane (S5)
+
+- **Zones**, nose to tail: cockpit (two pilots, yokes, autopilot, console screens), galley (counters, meal carts, coffee
+  pots), economy, two toilets, cargo hold (suitcases, pet cages, a golf bag, mysterious boxes). The doors between zones
+  are open; passengers stay in economy, the pilots in the cockpit.
+- **Situation button in the cockpit:** "조종간 꺾기" (the plane banks hard to that side with turbulence), "자동조종
+  끄기". **By a window:** "창문 깨기".
+- **Autopilot and tilt.** The autopilot flies while a pilot sits at the controls. Knocking a pilot out makes it let go
+  (rules: `knockedOut` + `pilot`); with nobody flying the plane drifts into a 24–34° bank, nose a little down. A pilot
+  back in the seat levels it after a moment, and the autopilot comes back on. A tilt past `launchDeg` scores 기우뚱!
+  one step deeper in the chain than what caused it; loose things slide (and count as launched, so they knock people
+  over), standing passengers fall (rules: `lurch` + `person`), the player slides, the camera leans with the roll.
+- **Turbulence** comes now and then (and with a yanked yoke): the camera shakes (off with 화면 흔들림), loose things jump,
+  strong turbulence throws standing passengers over.
+- **Breaches.** A broken window pulls loose things and people toward it (rules: `suction`); things that reach it leave
+  the plane (창밖으로!), people near it are knocked off their feet, the player is pulled. Oxygen masks drop over every
+  row with the first breach. A breach lasts `breach.seconds`.
+
 ## Never stuck
 
 Everything held (stick, keys, look drag, waiting presses) is released when the finger lifts or the pointer is

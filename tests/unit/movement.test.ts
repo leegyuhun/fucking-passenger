@@ -36,12 +36,16 @@ describe('walking the cabin', () => {
     const b = newBody(0, cabin.rowZ[3] - 0.15, 0);
     run(b, 1, 0, 2);
     expect(b.x).toBeLessThan(cabinConfig.aisleWidth / 2); // the seat row blocks the side step
+    // The doors between zones are open: walking back ends at the cargo hold's rear bulkhead, walking forward at the
+    // cockpit console.
     const end = newBody(0, cabin.length - 1, 0);
-    run(end, 0, 1, 3); // walk back into the rear bulkhead
-    expect(end.z).toBeLessThanOrEqual(cabin.length - cfg.radius + 1e-6);
+    run(end, 0, 1, 20);
+    expect(end.z).toBeGreaterThan(cabin.zones.cargo[0]);
+    expect(end.z).toBeLessThanOrEqual(cabin.zMax - cfg.radius + 1e-6);
     const front = newBody(0, 1, 0);
-    run(front, 0, -1, 3);
-    expect(front.z).toBeGreaterThanOrEqual(cfg.radius - 1e-6);
+    run(front, 0, -1, 20);
+    expect(front.z).toBeLessThan(cabin.zones.cockpit[1]);
+    expect(front.z).toBeGreaterThanOrEqual(cabin.zMin + cabinConfig.consoleDepth + cfg.radius - 1e-6);
   });
   it('turns to face the way it walks', () => {
     const b = newBody(0, cabin.length - 1, 0);

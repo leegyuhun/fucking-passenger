@@ -93,7 +93,8 @@ describe('noise', () => {
 describe('passenger state machine', () => {
   it('every passenger starts calm in its seat; sleepers show a sleeping face', () => {
     const ns = fresh();
-    expect(ns).toHaveLength(cfg.placements.length);
+    expect(ns).toHaveLength(cfg.placements.length + cfg.pilots.length);
+    expect(ns.filter((n) => n.cockpit).map((n) => n.type.id).sort()).toEqual(['captain', 'copilot']);
     for (const n of ns) { expect(n.state).toBe('calm'); expect(n.seated).toBe(true); }
     const sleeper = ns.find((n) => n.type.sleeps)!;
     expect(faceOf(sleeper)).toBe('sleep');

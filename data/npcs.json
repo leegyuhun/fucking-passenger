@@ -1,9 +1,76 @@
 {
   "status": "PROVISIONAL",
   "types": {
-    "ordinary": { "name": "평범한 승객", "surpriseAt": 0.3, "panicAt": 0.75, "surprisedSeconds": 1.4, "panicSeconds": 6, "knockoutSeconds": 4, "walkSpeed": 1.2, "fleeSpeed": 2.6, "weight": "normal", "sleeps": false, "strollSeconds": 25, "tags": ["person"] },
-    "coward": { "name": "겁쟁이", "surpriseAt": 0.12, "panicAt": 0.3, "surprisedSeconds": 0.6, "panicSeconds": 9, "knockoutSeconds": 3, "walkSpeed": 1.1, "fleeSpeed": 3.2, "weight": "light", "sleeps": false, "strollSeconds": 40, "tags": ["person"] },
-    "sleeper": { "name": "잠꾸러기", "surpriseAt": 0.85, "panicAt": 1.4, "surprisedSeconds": 2, "panicSeconds": 4, "knockoutSeconds": 6, "walkSpeed": 0.9, "fleeSpeed": 2.2, "weight": "normal", "sleeps": true, "strollSeconds": 0, "tags": ["person"] }
+    "ordinary": {
+      "name": "평범한 승객",
+      "surpriseAt": 0.3,
+      "panicAt": 0.75,
+      "surprisedSeconds": 1.4,
+      "panicSeconds": 6,
+      "knockoutSeconds": 4,
+      "walkSpeed": 1.2,
+      "fleeSpeed": 2.6,
+      "weight": "normal",
+      "sleeps": false,
+      "strollSeconds": 25,
+      "tags": ["person"]
+    },
+    "coward": {
+      "name": "겁쟁이",
+      "surpriseAt": 0.12,
+      "panicAt": 0.3,
+      "surprisedSeconds": 0.6,
+      "panicSeconds": 9,
+      "knockoutSeconds": 3,
+      "walkSpeed": 1.1,
+      "fleeSpeed": 3.2,
+      "weight": "light",
+      "sleeps": false,
+      "strollSeconds": 40,
+      "tags": ["person"]
+    },
+    "sleeper": {
+      "name": "잠꾸러기",
+      "surpriseAt": 0.85,
+      "panicAt": 1.4,
+      "surprisedSeconds": 2,
+      "panicSeconds": 4,
+      "knockoutSeconds": 6,
+      "walkSpeed": 0.9,
+      "fleeSpeed": 2.2,
+      "weight": "normal",
+      "sleeps": true,
+      "strollSeconds": 0,
+      "tags": ["person"]
+    },
+    "captain": {
+      "name": "기장",
+      "surpriseAt": 0.6,
+      "panicAt": 1.3,
+      "surprisedSeconds": 1.4,
+      "panicSeconds": 6,
+      "knockoutSeconds": 8,
+      "walkSpeed": 1.2,
+      "fleeSpeed": 2.6,
+      "weight": "normal",
+      "sleeps": false,
+      "strollSeconds": 0,
+      "tags": ["person", "pilot"]
+    },
+    "copilot": {
+      "name": "부기장",
+      "surpriseAt": 0.45,
+      "panicAt": 1.0,
+      "surprisedSeconds": 1.4,
+      "panicSeconds": 6,
+      "knockoutSeconds": 6,
+      "walkSpeed": 1.2,
+      "fleeSpeed": 2.6,
+      "weight": "normal",
+      "sleeps": false,
+      "strollSeconds": 0,
+      "tags": ["person", "pilot"]
+    }
   },
   "looks": [
     { "skin": "#ffd2a8", "hair": "#2b1d14", "shirt": "#3fb6ff", "pants": "#2d3557", "hairStyle": "short" },
@@ -13,7 +80,9 @@
     { "skin": "#8d5a3b", "hair": "#2a1a12", "shirt": "#ffcf33", "pants": "#28536b", "hairStyle": "short" },
     { "skin": "#ffd2a8", "hair": "#c2522d", "shirt": "#29c7a5", "pants": "#4b2e45", "hairStyle": "long" },
     { "skin": "#f1b386", "hair": "#4a3426", "shirt": "#ff7a3d", "pants": "#30304a", "hairStyle": "bun" },
-    { "skin": "#c98a5e", "hair": "#111111", "shirt": "#e9e9f2", "pants": "#1f3b73", "hairStyle": "short" }
+    { "skin": "#c98a5e", "hair": "#111111", "shirt": "#e9e9f2", "pants": "#1f3b73", "hairStyle": "short" },
+    { "skin": "#f1c27d", "hair": "#9a9a9a", "shirt": "#f5f7ff", "pants": "#1d2a44", "hairStyle": "cap" },
+    { "skin": "#8d5a3b", "hair": "#1b1b1b", "shirt": "#f5f7ff", "pants": "#1d2a44", "hairStyle": "cap" }
   ],
   "placements": [
     { "type": "ordinary", "look": 0, "row": 5, "side": "right", "seat": 0 },
@@ -30,14 +99,36 @@
     { "type": "coward", "look": 5, "row": 0, "side": "left", "seat": 1 }
   ],
   "noise": {
-    "radius": 4.5, "seconds": 1.2, "capacity": 24,
-    "amount": { "hit": 0.6, "break": 1.0, "knockOut": 1.2, "throw": 0.45, "land": 0.8, "spill": 0.2, "slip": 0.9 }
+    "radius": 4.5,
+    "seconds": 1.2,
+    "capacity": 24,
+    "amount": {
+      "hit": 0.6,
+      "break": 1.0,
+      "knockOut": 1.2,
+      "throw": 0.45,
+      "land": 0.8,
+      "spill": 0.2,
+      "slip": 0.9,
+      "lurch": 0.9,
+      "breach": 1.6
+    }
   },
-  "knockout": { "launchSeconds": 1.5, "minSpeed": 2.2, "momentum": 5, "hitSpeed": 5.5, "hitUp": 2.8, "impactShare": 0.45, "impactUp": 1.2, "maxSpeed": 9 },
+  "knockout": {
+    "launchSeconds": 1.5,
+    "minSpeed": 2.2,
+    "momentum": 5,
+    "hitSpeed": 5.5,
+    "hitUp": 2.8,
+    "impactShare": 0.45,
+    "impactUp": 1.2,
+    "maxSpeed": 9
+  },
   "rest": { "speed": 0.35, "seconds": 0.6 },
   "getUpSeconds": 0.7,
   "turnRate": 9,
   "arriveDistance": 0.06,
   "landSpeed": 3.5,
-  "ragdoll": { "linearDamping": 0.15, "angularDamping": 1.2, "friction": 0.8, "restitution": 0.1 }
+  "ragdoll": { "linearDamping": 0.15, "angularDamping": 1.2, "friction": 0.8, "restitution": 0.1 },
+  "pilots": [{ "type": "captain", "look": 8, "seat": 0 }, { "type": "copilot", "look": 9, "seat": 1 }]
 }

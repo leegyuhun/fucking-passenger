@@ -1,0 +1,8 @@
+{
+  "status": "PROVISIONAL",
+  "types": {
+    "yoke": { "name": "조종간", "tags": ["control"] },
+    "autopilot": { "name": "자동조종", "tags": ["autopilot"] },
+    "window": { "name": "창문", "tags": ["window"] }
+  }
+}

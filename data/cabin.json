@@ -17,5 +17,19 @@
   "rearSpace": 2.4,
   "windowWidth": 0.32,
   "windowHeight": 0.42,
-  "windowSill": 0.9
+  "windowSill": 0.9,
+  "passWidth": 1.1,
+  "doorHeight": 2.0,
+  "galleyLength": 2.4,
+  "counterDepth": 0.55,
+  "counterHeight": 1.0,
+  "cockpitLength": 2.3,
+  "cockpitDoorWidth": 0.8,
+  "consoleDepth": 0.65,
+  "consoleHeight": 0.95,
+  "pilotSeatX": 0.6,
+  "toiletLength": 1.5,
+  "toiletDoorWidth": 0.62,
+  "cargoLength": 4.6,
+  "cargoDoorWidth": 1.2
 }

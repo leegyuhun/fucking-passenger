@@ -10,8 +10,8 @@ import type { Weight } from './objects';
 import type { Rng } from './rng';
 
 export type NpcState = 'calm' | 'surprised' | 'panic' | 'out' | 'up';
-export type NoiseKind = 'hit' | 'break' | 'knockOut' | 'throw' | 'land' | 'spill' | 'slip';
-export const NOISE_KINDS: readonly NoiseKind[] = ['hit', 'break', 'knockOut', 'throw', 'land', 'spill', 'slip'];
+export type NoiseKind = 'hit' | 'break' | 'knockOut' | 'throw' | 'land' | 'spill' | 'slip' | 'lurch' | 'breach';
+export const NOISE_KINDS: readonly NoiseKind[] = ['hit', 'break', 'knockOut', 'throw', 'land', 'spill', 'slip', 'lurch', 'breach'];
 
 export interface NpcType {
   id: string; name: string;
@@ -41,8 +41,12 @@ export interface KnockoutConfig {
    *  impactor's speed (plus impactUp); nothing sends a passenger faster than maxSpeed. */
   hitSpeed: number; hitUp: number; impactShare: number; impactUp: number; maxSpeed: number;
 }
+export interface PilotPlacement { type: string; look: number; seat: number }
+
 export interface NpcConfig {
   types: Record<string, NpcType>; looks: Look[]; placements: NpcPlacement[];
+  /** The cockpit crew (S5): pilot seat 0 left, 1 right. */
+  pilots: PilotPlacement[];
   noise: NoiseConfig; knockout: KnockoutConfig;
   /** A ragdoll counts as lying still when its torso is slower than `speed` for `seconds`. */
   rest: { speed: number; seconds: number };
@@ -135,26 +139,48 @@ export interface Npc {
   knockouts: number;
   /** Seconds until the next stroll (NaN: not planned yet); on a stroll (walking to fleeZ, then back to the seat). */
   strollT: number; strolling: boolean;
+  /** Cockpit crew: walks in the cockpit (cockpitGeometry), not in economy. */
+  cockpit: boolean;
 }
 
 /** Facing the nose (seats face -z). */
 export const SEAT_YAW = 0;
 
+/** The cockpit for its crew (S5): open floor between the console and the cockpit partition, no seat rows. */
+export function cockpitGeometry(cabin: Cabin, c: CabinConfig, margin: number): NpcGeometry {
+  const [z0, z1] = cabin.zones.cockpit;
+  return {
+    aisleHalf: cabin.halfWidth, blockOuter: cabin.halfWidth, frontSpace: 0, pitch: c.seatPitch, rows: 0, seatDepth: c.seatDepth, seatHeight: c.seatHeight,
+    legroom: 0, frontZ: z0 + c.consoleDepth + margin, rearZ: z1 - margin, halfWidth: cabin.halfWidth,
+  };
+}
+
 /** Gap between a seated back and the seat back (m). */
 const BACK_GAP = 0.02;
 
 export function placeNpcs(cabin: Cabin, c: CabinConfig, cfg: NpcConfig, torsoDepth: number): Npc[] {
-  return cfg.placements.map((p, id) => {
+  const crew = cfg.pilots.map((p, k): Npc => {
+    const s = cabin.pilotSeats[p.seat], seatZ = s.z - torsoDepth / 2 - BACK_GAP;
+    return {
+      id: cfg.placements.length + k, type: cfg.types[p.type], look: p.look, seatX: s.x, seatZ, cushion: s.cushion, legroomZ: s.frontZ,
+      x: s.x, y: s.cushion, z: seatZ, yaw: SEAT_YAW, stride: 0, moving: 0,
+      state: 'calm', timer: 0, seated: true, fleeZ: 0, restT: 0, knockouts: 0, strollT: NaN, strolling: false, cockpit: true,
+    };
+  });
+  return cfg.placements.map((p, id): Npc => {
     const s = p.side === 'left' ? -1 : 1, seatX = s * (c.aisleWidth / 2 + (p.seat + 0.5) * c.seatWidth);
     const seatZ = cabin.rowZ[p.row] + c.seatDepth - torsoDepth / 2 - BACK_GAP;
     const legroomZ = cabin.rowZ[p.row] - (c.seatPitch - c.seatDepth - c.backThickness) / 2;
     return {
       id, type: cfg.types[p.type], look: p.look, seatX, seatZ, cushion: c.seatHeight, legroomZ,
       x: seatX, y: c.seatHeight, z: seatZ, yaw: SEAT_YAW, stride: 0, moving: 0,
-      state: 'calm', timer: 0, seated: true, fleeZ: 0, restT: 0, knockouts: 0, strollT: NaN, strolling: false,
+      state: 'calm', timer: 0, seated: true, fleeZ: 0, restT: 0, knockouts: 0, strollT: NaN, strolling: false, cockpit: false,
     };
-  });
+  }).concat(crew);
 }
+
+/** A pilot at the controls: in their seat and not knocked out, surprised or panicking. */
+export const flying = (n: Npc): boolean => n.cockpit && n.seated && n.state === 'calm';
 
 /** Knocked out (punch, impact, grabbed): the ragdoll takes over until it has lain still and the knock-out time is up. */
 export function knockOut(n: Npc): void {

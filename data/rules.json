@@ -5,13 +5,23 @@
     "throw": { "name": "던지기", "situation": null },
     "hit": { "name": "때리기", "situation": null },
     "spill": { "name": "쏟기", "situation": { "label": "{name} 쏟기", "interest": 3 } },
-    "open": { "name": "열기", "situation": { "label": "{name} 열기", "interest": 2 } }
+    "open": { "name": "열기", "situation": { "label": "{name} 열기", "interest": 2 } },
+    "yank": { "name": "꺾기", "situation": { "label": "{name} 꺾기", "interest": 4 } },
+    "switchOff": { "name": "끄기", "situation": { "label": "{name} 끄기", "interest": 4 } },
+    "smash": { "name": "깨기", "situation": { "label": "{name} 깨기", "interest": 4 } }
   },
   "rules": [
     { "when": "spill", "tag": "liquid", "effects": ["puddle", "empty"], "noise": "spill" },
     { "when": "break", "tag": "liquid", "effects": ["puddle", "empty"], "noise": null },
     { "when": "open", "tag": "container", "effects": ["open", "dropContents"], "noise": "spill" },
     { "when": "hit", "tag": "person", "effects": ["knockOut"], "noise": "hit" },
-    { "when": "slip", "tag": "person", "effects": ["knockOut"], "noise": "slip" }
+    { "when": "slip", "tag": "person", "effects": ["knockOut"], "noise": "slip" },
+    { "when": "yank", "tag": "control", "effects": ["bank"], "noise": "lurch" },
+    { "when": "switchOff", "tag": "autopilot", "effects": ["autopilotOff"], "noise": null },
+    { "when": "smash", "tag": "window", "effects": ["breach"], "noise": "breach" },
+    { "when": "knockedOut", "tag": "pilot", "effects": ["autopilotOff"], "noise": null },
+    { "when": "lurch", "tag": "person", "effects": ["knockOut"], "noise": "lurch" },
+    { "when": "suction", "tag": "person", "effects": ["knockOut"], "noise": null },
+    { "when": "suction", "tag": "loose", "effects": ["pull"], "noise": null }
   ]
 }
