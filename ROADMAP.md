@@ -4,7 +4,7 @@ From PRD PART 4 (airplane trial build first). Each Sprint follows [docs/HARNESS_
 
 | Sprint | Goal (PRD PART 4) | Art built in this Sprint (PRD 11) | Done when | Play check | Status |
 |---|---|---|---|---|---|
-| S0 | Repo, rules and skeleton: one economy-class section (aisle + seats), character movement, 1st/3rd person switch, portrait/landscape UI layout | — (cabin and player character stay box placeholders; replaced in S2 and S5) | Walking the aisle on a phone and switching the view | yes | Built; play check pending |
+| S0 | Repo, rules and skeleton: one economy-class section (aisle + seats), character movement, 1st/3rd person switch, portrait/landscape UI layout | — (cabin and player character stay box placeholders; replaced in S2 and S5) | Walking the aisle on a phone and switching the view | yes | Done (play check 2026-12-14) |
 | S1 | Physics engine decision (ammo.js vs Rapier, recorded as an ADR), grab / throw / hit, `loose` and `breakable` objects | every grabbable / throwable / breakable object it adds, with chunky pre-split pieces | Play check: does throwing feel good | yes | Planned |
 | S2 | NPC basics (calm, surprised, panic, knocked out), ragdoll switch and recovery | the 2.5-head cartoon character (player and passengers share it): face, eyes, hands, knock-out stars and X eyes | Play check: is sending passengers flying funny | yes | Planned |
 | S3 | Rules engine + 10 tags, liquids and slippery floor, situation button | liquids, slippery puddles, coffee pot, overhead bin doors, situation-button highlight | First chain (coffee → slip) works | — | Planned |

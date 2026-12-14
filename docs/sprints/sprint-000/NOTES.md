@@ -89,7 +89,8 @@ layout, settings, guide. Logic in pure `src/sim/` with unit tests; numbers in `d
 - Screenshot review found and fixed: faded seats turned black when they came back (opaque blend set to the wrong mode),
   the spawn point put the 3rd-person camera against the rear wall with the head filling the screen (spawn moved among the
   last rows, camera aim lifted), oversized 1st-person arms, the movement hint over the jump button.
-- Play check on a phone: **pending** (the user's words go here verbatim). Phone address: port 8089 on the always-on dev server (`deploy/`; host name in the git-ignored `vite.allowed-hosts.local.json`).
+- Play check on a phone (2026-12-14, port 8089 always-on dev server): "폰으로 해봤는데 그래픽 구린거빼곤 괜찮아" → S0 gate
+  passed. The graphics remark is covered by the art-per-Sprint decision below (character in S2, cabin in S5).
 
 ## 결정 / Decisions
 - **그래픽 진행 방식 (2026-12-14).** 질문 "그래픽이 여기서 끝이야?"에 세 가지 안(① 지금 S0.5로 다듬기 ② 기능 먼저 하고
@@ -97,7 +98,6 @@ layout, settings, guide. Logic in pure `src/sim/` with unit tests; numbers in `d
   → AGENTS.md "Art per Sprint" 규칙, ROADMAP의 Sprint별 그래픽 열. S0의 상자 객실·캐릭터는 S2(캐릭터), S5(객실)에서 교체.
 
 ## 남은 문제 / Open
-- Phone play check of walking the aisle in both orientations and switching views (S0 gate).
 - Guide steps 2–5 cannot complete yet: their signals come in S1 (throw), S3 (bin, coffee), S4 (combo). Until then a new
   player sees step 2 after walking and can skip.
 - Grab / hit / situation buttons only show a toast; kick button for landscape comes with the kick verb (S1+).

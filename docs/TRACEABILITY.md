@@ -5,7 +5,7 @@ One table: PRD requirement → Sprint(s) → status. Status values: **Done** (bu
 | ID | Requirement (PRD PART 2) | Sprint | Tests | Status |
 |---|---|---|---|---|
 | FR-01 | Movement and camera: joystick/WASD, jump, hang, climb; instant 1st/3rd person switch; 3rd-person wall pull and see-through occluders; FOV and shake settings | S0, S1, S5 | camera, movement, input, smoke | Partial (S0: walk/run, jump, standing on seats, view switch, wall pull, see-through, FOV setting; hang/climb later; shake has its setting, no effect yet) |
-| FR-02 | Orientation: portrait/landscape detection, UI relayout, default view per orientation on first start, game keeps running while rotating | S0 | layout, camera, smoke | Done (S0; play check pending) |
+| FR-02 | Orientation: portrait/landscape detection, UI relayout, default view per orientation on first start, game keeps running while rotating | S0 | layout, camera, smoke | Done (S0; play check passed 2026-12-14) |
 | FR-03 | Interaction: 18 verbs, situation button picking the best nearby target, grab/throw arc | S1, S3 | — | Planned (S0: the buttons exist) |
 | FR-04 | Tags and rules engine (`verb + tag → result`), area effects | S3 | — | Planned |
 | FR-05 | Environment systems as modules chained by an event bus | S3, S5 | — | Planned |
