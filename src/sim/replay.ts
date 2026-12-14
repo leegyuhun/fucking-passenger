@@ -40,6 +40,15 @@ export class ReplayBuffer {
   get newest(): number { return this.count ? this.times[(this.head + this.count - 1) % this.capacity] : NaN; }
   get size(): number { return this.count; }
   clear(): void { this.count = 0; this.head = 0; this.last = -Infinity; }
+  /** Becomes a copy of `other` (same tracks): keeps a highlight while the live buffer runs on (S6). */
+  copyFrom(other: ReplayBuffer): void {
+    this.times.set(other.times); this.head = other.head; this.count = other.count; this.last = other.last;
+    for (let k = 0; k < this.data.length; k++) {
+      const d = this.data[k], o = other.data[k];
+      if (Array.isArray(d)) for (let i = 0; i < d.length; i++) d[i] = (o as unknown[])[i];
+      else (d as Float32Array).set(o as Float32Array);
+    }
+  }
 
   /** Writes the moment `time` (clamped into the buffer) into `out` (one array per track, same lengths as recorded). */
   read(time: number, out: readonly (Float32Array | Uint8Array | unknown[])[]): boolean {

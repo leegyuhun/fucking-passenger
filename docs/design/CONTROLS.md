@@ -156,6 +156,20 @@ Portrait (one hand)                    Landscape (two hands)
   the plane (창밖으로!), people near it are knocked off their feet, the player is pulled. Oxygen masks drop over every
   row with the first breach. A breach lasts `breach.seconds`.
 
+## The round, the gauge and the result (S6)
+
+- **A round** lasts 5 minutes (`round.seconds`); the clock sits in the score pill and turns red for the last 30 s.
+- **Suppression gauge** under the score (with its stage name). Every incident raises it (`suppression.rise`), each
+  catch raises it more; after `quietSeconds` without trouble it sinks slowly.
+- **Who comes after you.** From 25 % the two flight attendants, from 50 % the security officer, from 75 % ordinary
+  passengers (cowards and sleepers never). They walk the whole plane to the player; one that reaches the player catches
+  them (the gauge jumps, the player is shoved, that chaser waits a moment). Knock them out to buy time.
+- **The end.** At 100 % a blanket drops over the player (제압당했다!); when the clock runs out the plane lands
+  (착륙했다 — 운항 종료). Then the round's best moments (up to three, by points scored around them) replay — a tap on
+  the big button skips one — and the result card shows the score, best combo, longest chain, knock-outs, broken things
+  and things sent out of the window. "한 판 더" starts a new round.
+- The guide card now sits below the score pill in portrait.
+
 ## Never stuck
 
 Everything held (stick, keys, look drag, waiting presses) is released when the finger lifts or the pointer is

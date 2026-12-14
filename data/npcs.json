@@ -13,7 +13,10 @@
       "weight": "normal",
       "sleeps": false,
       "strollSeconds": 25,
-      "tags": ["person"]
+      "tags": ["person"],
+      "stands": false,
+      "chaseFrom": 0.75,
+      "chaseSpeed": 1.92
     },
     "coward": {
       "name": "겁쟁이",
@@ -27,7 +30,10 @@
       "weight": "light",
       "sleeps": false,
       "strollSeconds": 40,
-      "tags": ["person"]
+      "tags": ["person"],
+      "stands": false,
+      "chaseFrom": null,
+      "chaseSpeed": 1.76
     },
     "sleeper": {
       "name": "잠꾸러기",
@@ -41,7 +47,10 @@
       "weight": "normal",
       "sleeps": true,
       "strollSeconds": 0,
-      "tags": ["person"]
+      "tags": ["person"],
+      "stands": false,
+      "chaseFrom": null,
+      "chaseSpeed": 1.44
     },
     "captain": {
       "name": "기장",
@@ -55,7 +64,10 @@
       "weight": "normal",
       "sleeps": false,
       "strollSeconds": 0,
-      "tags": ["person", "pilot"]
+      "tags": ["person", "pilot"],
+      "stands": false,
+      "chaseFrom": null,
+      "chaseSpeed": 1.92
     },
     "copilot": {
       "name": "부기장",
@@ -69,7 +81,44 @@
       "weight": "normal",
       "sleeps": false,
       "strollSeconds": 0,
-      "tags": ["person", "pilot"]
+      "tags": ["person", "pilot"],
+      "stands": false,
+      "chaseFrom": null,
+      "chaseSpeed": 1.92
+    },
+    "attendant": {
+      "name": "승무원",
+      "surpriseAt": 0.5,
+      "panicAt": 2.5,
+      "surprisedSeconds": 1.4,
+      "panicSeconds": 6,
+      "knockoutSeconds": 5,
+      "walkSpeed": 1.3,
+      "fleeSpeed": 2.6,
+      "weight": "normal",
+      "sleeps": false,
+      "strollSeconds": 0,
+      "tags": ["person", "crew"],
+      "stands": true,
+      "chaseFrom": 0.25,
+      "chaseSpeed": 1.9
+    },
+    "security": {
+      "name": "보안요원",
+      "surpriseAt": 0.8,
+      "panicAt": 3.0,
+      "surprisedSeconds": 1.4,
+      "panicSeconds": 6,
+      "knockoutSeconds": 4,
+      "walkSpeed": 1.4,
+      "fleeSpeed": 3.0,
+      "weight": "heavy",
+      "sleeps": false,
+      "strollSeconds": 0,
+      "tags": ["person", "security"],
+      "stands": true,
+      "chaseFrom": 0.5,
+      "chaseSpeed": 2.6
     }
   },
   "looks": [
@@ -82,7 +131,10 @@
     { "skin": "#f1b386", "hair": "#4a3426", "shirt": "#ff7a3d", "pants": "#30304a", "hairStyle": "bun" },
     { "skin": "#c98a5e", "hair": "#111111", "shirt": "#e9e9f2", "pants": "#1f3b73", "hairStyle": "short" },
     { "skin": "#f1c27d", "hair": "#9a9a9a", "shirt": "#f5f7ff", "pants": "#1d2a44", "hairStyle": "cap" },
-    { "skin": "#8d5a3b", "hair": "#1b1b1b", "shirt": "#f5f7ff", "pants": "#1d2a44", "hairStyle": "cap" }
+    { "skin": "#8d5a3b", "hair": "#1b1b1b", "shirt": "#f5f7ff", "pants": "#1d2a44", "hairStyle": "cap" },
+    { "skin": "#ffd2a8", "hair": "#3a2418", "shirt": "#e63946", "pants": "#1d2a44", "hairStyle": "bun" },
+    { "skin": "#c68642", "hair": "#1b1b1b", "shirt": "#e63946", "pants": "#1d2a44", "hairStyle": "short" },
+    { "skin": "#f1c27d", "hair": "#1b1b1b", "shirt": "#22223b", "pants": "#22223b", "hairStyle": "bald" }
   ],
   "placements": [
     { "type": "ordinary", "look": 0, "row": 5, "side": "right", "seat": 0 },
@@ -130,5 +182,10 @@
   "arriveDistance": 0.06,
   "landSpeed": 3.5,
   "ragdoll": { "linearDamping": 0.15, "angularDamping": 1.2, "friction": 0.8, "restitution": 0.1 },
-  "pilots": [{ "type": "captain", "look": 8, "seat": 0 }, { "type": "copilot", "look": 9, "seat": 1 }]
+  "pilots": [{ "type": "captain", "look": 8, "seat": 0 }, { "type": "copilot", "look": 9, "seat": 1 }],
+  "staff": [
+    { "type": "attendant", "look": 10, "zone": "galley", "x": -0.35, "z": 0.9, "yawDeg": 180 },
+    { "type": "attendant", "look": 11, "zone": "toilets", "x": 0.0, "z": 0.4, "yawDeg": 0 },
+    { "type": "security", "look": 12, "zone": "galley", "x": 0.35, "z": 1.6, "yawDeg": 180 }
+  ]
 }

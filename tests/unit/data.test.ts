@@ -19,11 +19,13 @@ import { validateBins } from '../../src/data/bins';
 import { validateScoring } from '../../src/data/scoring';
 import { validateFlight } from '../../src/data/flight';
 import { validateFixtures } from '../../src/data/fixtures';
+import { validateSuppression } from '../../src/data/suppression';
+import { validateRound } from '../../src/data/round';
 
 const VALIDATORS: Record<string, (v: unknown) => unknown> = {
   cabin: validateCabin, camera: validateCamera, character: validateCharacter, npcs: validateNpcs, controls: validateControls, input: validateInput, interaction: validateInteraction, movement: validateMovement,
   objects: validateObjects, physics: validatePhysics, quality: validateQuality, tags: validateTags, tutorial: validateTutorial,
-  rules: validateRules, liquids: validateLiquids, bins: validateBins, scoring: validateScoring, flight: validateFlight, fixtures: validateFixtures,
+  rules: validateRules, liquids: validateLiquids, bins: validateBins, scoring: validateScoring, flight: validateFlight, fixtures: validateFixtures, suppression: validateSuppression, round: validateRound,
 };
 const RAW = import.meta.glob('../../data/*.json', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;
 const TABLES = Object.fromEntries(Object.entries(RAW).map(([path, text]) => [path.slice(path.lastIndexOf('/') + 1, -5), text]));
@@ -137,5 +139,17 @@ describe('data tables', () => {
     expect(() => validateNpcs(g)).toThrow(/pilot tag/);
     const h = read('cabin'); h.doorHeight = 2.6;
     expect(() => validateCabin(h)).toThrow(/doorHeight/);
+  });
+  it('suppression, round and staff keep their rules (S6)', () => {
+    const a = read('suppression'); a.stages[3].at = 0.9;
+    expect(() => validateSuppression(a)).toThrow(/last stage/);
+    const b = read('suppression'); b.stages[1].at = 0.1;
+    expect(() => validateSuppression(b)).toThrow(/rising/);
+    const c = read('suppression'); delete c.rise.tilt;
+    expect(() => validateSuppression(c)).toThrow(/tilt/);
+    const d = read('round'); d.warnSeconds = 400;
+    expect(() => validateRound(d)).toThrow(/warnSeconds/);
+    const e = read('npcs'); e.staff[0].type = 'ordinary';
+    expect(() => validateNpcs(e)).toThrow(/does not stand/);
   });
 });

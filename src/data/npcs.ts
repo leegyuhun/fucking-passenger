@@ -1,4 +1,5 @@
 import raw from '../../data/npcs.json';
+import { ZONES, type Zone } from '../sim/cabin';
 import type { CabinConfig } from '../sim/cabin';
 import { NOISE_KINDS, type NpcConfig, type NpcType, type NoiseKind } from '../sim/npc';
 import { WEIGHTS, type ObjectsConfig, type TagsConfig } from '../sim/objects';
@@ -9,7 +10,7 @@ import { objectsConfig } from './objects';
 import { arr, bool, DataError, int, num, obj, oneOf, status, str } from './check';
 
 function type(id: string, v: unknown, tagIds: Set<string>): NpcType {
-  const l = `npcs.types.${id}`, x = obj(v, l, ['name', 'surpriseAt', 'panicAt', 'surprisedSeconds', 'panicSeconds', 'knockoutSeconds', 'walkSpeed', 'fleeSpeed', 'weight', 'sleeps', 'strollSeconds', 'tags']);
+  const l = `npcs.types.${id}`, x = obj(v, l, ['name', 'surpriseAt', 'panicAt', 'surprisedSeconds', 'panicSeconds', 'knockoutSeconds', 'walkSpeed', 'fleeSpeed', 'weight', 'sleeps', 'strollSeconds', 'tags', 'stands', 'chaseFrom', 'chaseSpeed']);
   const tags = arr(x, 'tags', l, 1).map((t, i) => {
     if (typeof t !== 'string' || !tagIds.has(t)) throw new DataError(`${l}.tags[${i}]: unknown tag ${String(t)}`);
     return t;
@@ -20,13 +21,14 @@ function type(id: string, v: unknown, tagIds: Set<string>): NpcType {
     id, name: str(x, 'name', l), surpriseAt, panicAt,
     surprisedSeconds: num(x, 'surprisedSeconds', l, 0.1, 30), panicSeconds: num(x, 'panicSeconds', l, 0.1, 60), knockoutSeconds: num(x, 'knockoutSeconds', l, 0.1, 60),
     walkSpeed: num(x, 'walkSpeed', l, 0.1, 6), fleeSpeed: num(x, 'fleeSpeed', l, 0.1, 8), weight: oneOf(x, 'weight', l, WEIGHTS), sleeps: bool(x, 'sleeps', l),
-    strollSeconds: num(x, 'strollSeconds', l, 0, 600), tags,
+    strollSeconds: num(x, 'strollSeconds', l, 0, 600), tags, stands: bool(x, 'stands', l),
+    chaseFrom: x.chaseFrom === null ? null : num(x, 'chaseFrom', l, 0, 1), chaseSpeed: num(x, 'chaseSpeed', l, 0.1, 8),
   };
 }
 
 /** Placements reference types, looks and seats of the cabin, and must not take a seat an object sits on. */
 export function validateNpcs(v: unknown, cabin: CabinConfig = cabinConfig, objects: ObjectsConfig = objectsConfig, tags: TagsConfig = tagsConfig): NpcConfig {
-  const L = 'npcs', o = obj(v, L, ['status', 'types', 'looks', 'placements', 'pilots', 'noise', 'knockout', 'rest', 'getUpSeconds', 'turnRate', 'arriveDistance', 'ragdoll', 'landSpeed']);
+  const L = 'npcs', o = obj(v, L, ['status', 'types', 'looks', 'placements', 'pilots', 'staff', 'noise', 'knockout', 'rest', 'getUpSeconds', 'turnRate', 'arriveDistance', 'ragdoll', 'landSpeed']);
   status(o, L);
   const rawTypes = obj(o.types, `${L}.types`, Object.keys(o.types ?? {}));
   const types: Record<string, NpcType> = {};
@@ -56,6 +58,15 @@ export function validateNpcs(v: unknown, cabin: CabinConfig = cabinConfig, objec
     seatsTaken.add(seat);
     return { type: t, look: int(x, 'look', l, 0, looks.length - 1), seat };
   });
+  const half = cabin.aisleWidth / 2 + cabin.seatsPerSide * cabin.seatWidth;
+  const zoneLength: Record<Zone, number> = { cockpit: cabin.cockpitLength, galley: cabin.galleyLength, economy: cabin.frontSpace + cabin.rows * cabin.seatPitch + cabin.rearSpace, toilets: cabin.toiletLength, cargo: cabin.cargoLength };
+  const staff = arr(o, 'staff', L).map((p, i) => {
+    const l = `${L}.staff[${i}]`, x = obj(p, l, ['type', 'look', 'zone', 'x', 'z', 'yawDeg']), t = str(x, 'type', l);
+    if (!(t in types)) throw new DataError(`${l}.type: unknown passenger type ${t}`);
+    if (!types[t].stands) throw new DataError(`${l}.type: ${t} does not stand at a post`);
+    const zone = oneOf(x, 'zone', l, ZONES);
+    return { type: t, look: int(x, 'look', l, 0, looks.length - 1), zone, x: num(x, 'x', l, -half, half), z: num(x, 'z', l, 0, zoneLength[zone]), yawDeg: num(x, 'yawDeg', l, -360, 360) };
+  });
   const nl = `${L}.noise`, n = obj(o.noise, nl, ['radius', 'seconds', 'capacity', 'amount']);
   const al = `${nl}.amount`, a = obj(n.amount, al, NOISE_KINDS);
   const amount = Object.fromEntries(NOISE_KINDS.map((k) => [k, num(a, k, al, 0, 10)])) as Record<NoiseKind, number>;
@@ -63,7 +74,7 @@ export function validateNpcs(v: unknown, cabin: CabinConfig = cabinConfig, objec
   const rl = `${L}.rest`, r = obj(o.rest, rl, ['speed', 'seconds']);
   const gl = `${L}.ragdoll`, g = obj(o.ragdoll, gl, ['linearDamping', 'angularDamping', 'friction', 'restitution']);
   return {
-    types, looks, placements, pilots,
+    types, looks, placements, pilots, staff,
     noise: { radius: num(n, 'radius', nl, 0.5, 30), seconds: num(n, 'seconds', nl, 0.1, 30), capacity: int(n, 'capacity', nl, 1, 256), amount },
     knockout: {
       launchSeconds: num(k, 'launchSeconds', kl, 0.1, 10), minSpeed: num(k, 'minSpeed', kl, 0.1, 30), momentum: num(k, 'momentum', kl, 0.1, 1000), hitSpeed: num(k, 'hitSpeed', kl, 0, 30),

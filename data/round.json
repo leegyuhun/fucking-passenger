@@ -1,0 +1,8 @@
+{
+  "status": "PROVISIONAL",
+  "seconds": 300,
+  "warnSeconds": 30,
+  "blanket": { "seconds": 1.1, "dropHeight": 1.6, "color": "#4d7cfe" },
+  "highlights": { "count": 3, "captureDelaySeconds": 1.0, "minPoints": 200, "playSpeed": 0.75 },
+  "endings": { "suppressed": "제압당했다!", "timeUp": "착륙했다 — 운항 종료" }
+}

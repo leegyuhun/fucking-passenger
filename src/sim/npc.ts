@@ -3,7 +3,7 @@
 // distance and time; each type has its own thresholds (data/npcs.json). Panicking passengers leave the seat and run up
 // the aisle away from the noise; calm ones walk back to their seat and sit down. Knocked-out passengers are ragdolls
 // (src/physics/passengers.ts); this module only times the knock-out and the getting up.
-import type { CabinConfig, Cabin } from './cabin';
+import type { CabinConfig, Cabin, Zone } from './cabin';
 import type { HairStyle, Look } from './character';
 import { approachAngle } from './geom';
 import type { Weight } from './objects';
@@ -27,6 +27,10 @@ export interface NpcType {
   strollSeconds: number;
   /** Tags the rules see (e.g. person). */
   tags: string[];
+  /** Waits standing at a post (crew, security) instead of sitting (S6). */
+  stands: boolean;
+  /** From this suppression gauge level (0..1) on, they come after the player at chaseSpeed (null: never; S6). */
+  chaseFrom: number | null; chaseSpeed: number;
 }
 export interface NpcPlacement { type: string; look: number; row: number; side: 'left' | 'right'; seat: number }
 export interface NoiseConfig { radius: number; seconds: number; capacity: number; amount: Record<NoiseKind, number> }
@@ -42,11 +46,15 @@ export interface KnockoutConfig {
   hitSpeed: number; hitUp: number; impactShare: number; impactUp: number; maxSpeed: number;
 }
 export interface PilotPlacement { type: string; look: number; seat: number }
+/** Crew and security posts (S6): a standing spot in a zone (x across, z from the zone's front), facing yawDeg. */
+export interface StaffPlacement { type: string; look: number; zone: Zone; x: number; z: number; yawDeg: number }
 
 export interface NpcConfig {
   types: Record<string, NpcType>; looks: Look[]; placements: NpcPlacement[];
   /** The cockpit crew (S5): pilot seat 0 left, 1 right. */
   pilots: PilotPlacement[];
+  /** Crew and security at their posts (S6). */
+  staff: StaffPlacement[];
   noise: NoiseConfig; knockout: KnockoutConfig;
   /** A ragdoll counts as lying still when its torso is slower than `speed` for `seconds`. */
   rest: { speed: number; seconds: number };
@@ -141,6 +149,13 @@ export interface Npc {
   strollT: number; strolling: boolean;
   /** Cockpit crew: walks in the cockpit (cockpitGeometry), not in economy. */
   cockpit: boolean;
+  /** Crew and security: walk the whole plane (planeGeometry) and wait standing at their post (S6). */
+  staff: boolean;
+  /** Facing when back in the seat or at the post. */
+  homeYaw: number;
+  /** Coming after the player (S6): where they head (set by the game each frame), and the seconds they wait after a
+   *  catch. */
+  chasing: boolean; targetX: number; targetZ: number; holdT: number;
 }
 
 /** Facing the nose (seats face -z). */
@@ -155,6 +170,12 @@ export function cockpitGeometry(cabin: Cabin, c: CabinConfig, margin: number): N
   };
 }
 
+/** The whole plane for those who walk all of it (crew, security, chasers; S6): economy's seat rows, from behind the
+ *  cockpit console to the back of the hold. */
+export function planeGeometry(cabin: Cabin, c: CabinConfig, margin: number): NpcGeometry {
+  return { ...npcGeometry(cabin, c, margin), frontZ: cabin.zMin + c.consoleDepth + margin, rearZ: cabin.zMax - margin };
+}
+
 /** Gap between a seated back and the seat back (m). */
 const BACK_GAP = 0.02;
 
@@ -165,6 +186,16 @@ export function placeNpcs(cabin: Cabin, c: CabinConfig, cfg: NpcConfig, torsoDep
       id: cfg.placements.length + k, type: cfg.types[p.type], look: p.look, seatX: s.x, seatZ, cushion: s.cushion, legroomZ: s.frontZ,
       x: s.x, y: s.cushion, z: seatZ, yaw: SEAT_YAW, stride: 0, moving: 0,
       state: 'calm', timer: 0, seated: true, fleeZ: 0, restT: 0, knockouts: 0, strollT: NaN, strolling: false, cockpit: true,
+      staff: false, homeYaw: SEAT_YAW, chasing: false, targetX: 0, targetZ: 0, holdT: 0,
+    };
+  });
+  const staff = cfg.staff.map((p, k): Npc => {
+    const x = p.x, z = cabin.zones[p.zone][0] + p.z, yaw = p.yawDeg * Math.PI / 180;
+    return {
+      id: cfg.placements.length + cfg.pilots.length + k, type: cfg.types[p.type], look: p.look, seatX: x, seatZ: z, cushion: 0, legroomZ: z,
+      x, y: 0, z, yaw, stride: 0, moving: 0,
+      state: 'calm', timer: 0, seated: true, fleeZ: 0, restT: 0, knockouts: 0, strollT: NaN, strolling: false, cockpit: false,
+      staff: true, homeYaw: yaw, chasing: false, targetX: 0, targetZ: 0, holdT: 0,
     };
   });
   return cfg.placements.map((p, id): Npc => {
@@ -175,8 +206,9 @@ export function placeNpcs(cabin: Cabin, c: CabinConfig, cfg: NpcConfig, torsoDep
       id, type: cfg.types[p.type], look: p.look, seatX, seatZ, cushion: c.seatHeight, legroomZ,
       x: seatX, y: c.seatHeight, z: seatZ, yaw: SEAT_YAW, stride: 0, moving: 0,
       state: 'calm', timer: 0, seated: true, fleeZ: 0, restT: 0, knockouts: 0, strollT: NaN, strolling: false, cockpit: false,
+      staff: false, homeYaw: SEAT_YAW, chasing: false, targetX: 0, targetZ: 0, holdT: 0,
     };
-  }).concat(crew);
+  }).concat(crew, staff);
 }
 
 /** A pilot at the controls: in their seat and not knocked out, surprised or panicking. */
@@ -197,6 +229,7 @@ export function updateNpc(n: Npc, dt: number, heard: NoiseSample, ragdollSpeed: 
   switch (n.state) {
     case 'calm':
       if (heard.level >= t.surpriseAt) { n.state = 'surprised'; n.timer = t.surprisedSeconds; n.fleeZ = fleeTarget(n.z, heard.z, g); n.strolling = false; }
+      else if (n.chasing) chase(n, dt, g, cfg);
       else if (n.strolling) stroll(n, dt, g, cfg);
       else if (!n.seated) walkToSeat(n, dt, t.walkSpeed, g, cfg);
       else { n.moving = 0; planStroll(n, dt, g, rng); }
@@ -283,13 +316,25 @@ const inAisle = (n: Npc, g: NpcGeometry) => Math.abs(n.x) <= g.aisleHalf;
 export function walkToSeat(n: Npc, dt: number, speed: number, g: NpcGeometry, cfg: NpcConfig): void {
   const e = cfg.arriveDistance;
   if (Math.abs(n.x - n.seatX) <= e && n.z >= n.legroomZ - e && n.z <= n.seatZ + e) {
-    if (walk(n, n.seatX, n.seatZ, speed, dt, g, cfg)) { n.seated = true; n.moving = 0; n.yaw = SEAT_YAW; n.y = n.cushion; }
+    if (walk(n, n.seatX, n.seatZ, speed, dt, g, cfg)) { n.seated = true; n.moving = 0; n.yaw = n.homeYaw; n.y = n.cushion; }
     return;
   }
   const onRowLine = Math.abs(n.z - n.legroomZ) <= cfg.arriveDistance && (inAisle(n, g) || Math.sign(n.x) === Math.sign(n.seatX));
   if (!onRowLine && !inAisle(n, g)) { walk(n, 0, n.z, speed, dt, g, cfg); return; }
   if (!onRowLine) { walk(n, 0, n.legroomZ, speed, dt, g, cfg); return; }
   walk(n, n.seatX, n.legroomZ, speed, dt, g, cfg);
+}
+
+/** Coming after the player (S6): out of the seat block into the aisle, along it to the player's z, then straight at
+ *  them. Waits while holdT runs (just caught them). */
+const CHASE_ROW_SLACK = 0.6;
+export function chase(n: Npc, dt: number, g: NpcGeometry, cfg: NpcConfig): void {
+  n.seated = false;
+  if (n.holdT > 0) { n.holdT -= dt; n.moving = 0; return; }
+  const speed = n.type.chaseSpeed, far = Math.abs(n.z - n.targetZ) > CHASE_ROW_SLACK;
+  if (far && !inAisle(n, g)) walk(n, 0, n.z, speed, dt, g, cfg);
+  else if (far) walk(n, 0, n.targetZ, speed, dt, g, cfg);
+  else walk(n, n.targetX, n.targetZ, speed, dt, g, cfg);
 }
 
 /** Panic run: out into the aisle, then along it to fleeZ; at the end, stand there. */

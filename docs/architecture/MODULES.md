@@ -42,7 +42,8 @@ Tables so far: `cabin`, `camera`, `controls`, `input`, `movement`, `quality`, `t
 `interaction`, `physics` (S1); `character`, `npcs` (S2); `rules` (verbs and `trigger + tag → effects`), `liquids`,
 `bins` (S3; `tags` grew to the PRD 3.2 list plus `container` and `person`); `scoring` (S4: points per event, combo
 levels, indirect multipliers, slow-motion and replay timing); `flight`, `fixtures` (S5; `cabin` gained the zones,
-`objects` the `zonePlacements`, `npcs` the cockpit `pilots`). `objects` checks its tags against `tags`,
+`objects` the `zonePlacements`, `npcs` the cockpit `pilots`); `suppression`, `round` (S6; `npcs` gained the crew and
+security `staff` and each type's `stands`, `chaseFrom`, `chaseSpeed`). `objects` checks its tags against `tags`,
 its liquid specs against the `liquid` tag and its placements against `cabin`; `quality` checks its debris counts
 against `physics.piecePool`; `npcs` checks its placements against `cabin`, its looks and the seats `objects` already
 uses, and its tags against `tags`; `character` checks the mass shares add up; `rules` checks every trigger (a verb or
@@ -76,6 +77,7 @@ that in place a new object, NPC, mission or event works by adding data only (NFR
 | `src/sim/bins.ts` | overhead-bin settings, inside-a-bin test, door swing (S3) |
 | `src/sim/rng.ts` | seeded random numbers passed into sim code (S3) |
 | `src/sim/flight.ts` | the plane's systems: autopilot and tilt (drift with nobody flying, pilots levelling it, the yoke), turbulence, gravity in the cabin frame, breaches (S5) |
+| `src/sim/suppression.ts` | suppression gauge and stages, the round clock and its ends, the highlight picker (S6) |
 | `src/sim/scoring.ts` | chaos score: event points × indirect (chain depth) × combo, combo timer, best combo, deepest chain (S4) |
 | `src/sim/replay.ts` | replay ring buffer: fixed-rate samples of typed arrays (positions, rotations, bytes, references), interpolated reads (S4) |
 | `src/physics/world.ts` | Rapier world: cabin colliders, bin doors (open, tip out), object bodies, held object, throws, hits, breaking, piece pool; collision events (knock-outs) and the event ring (S1–S3) |
@@ -88,6 +90,7 @@ that in place a new object, NPC, mission or event works by adding data only (NFR
 | `src/game/objects-view.ts` | object models from their parts, debris pool entities, grab marker, throw-arc dots, liquid shown or not (S1, S3) |
 | `src/game/fixtures-view.ts` | bin doors (hinged, swinging up, fading in 3rd person), puddle pool, the situation ring (S3) |
 | `src/game/plane-view.ts` | cockpit screens, autopilot light, yokes leaning with the roll, galley oven, toilet lids, cargo net, oxygen masks (S5) |
-| `src/game/score-hud.ts` | score pill and combo bar, pooled score pop-ups, replay letterbox and tag (S4) |
+| `src/game/result-screen.ts` | the round's result card and "한 판 더" (S6) |
+| `src/game/score-hud.ts` | score pill with the round clock and the suppression gauge (S6), combo bar, pooled score pop-ups, replay letterbox and tag (S4) |
 | `src/game/sfx.ts` | WebAudio tones: a score blip rising with the combo, a crash; starts on the first touch or key (S4) |
 | `src/game/hud.ts`, `input-dom.ts`, `settings-menu.ts`, `tutorial-card.ts`, `save-store.ts` | DOM and storage |

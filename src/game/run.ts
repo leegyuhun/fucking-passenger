@@ -2,7 +2,8 @@
 // things (S1); passengers who get surprised, panic, run, get knocked out, fly as ragdolls and get up again (S2); the
 // rules engine, liquids and slipping, overhead bins and the situation button (S3); the chaos score, combo, indirect
 // damage, pop-ups, sound and the slow-motion replay of a long chain (S4); the whole plane (cockpit to cargo hold),
-// autopilot and tilt, turbulence and cabin pressure (S5).
+// autopilot and tilt, turbulence and cabin pressure (S5); the suppression gauge, crew and security coming after the
+// player, the round's end, highlights and the result screen (S6).
 // Wires the pure sim (movement, camera, layout, input, interaction, passengers) and the physics world to PlayCanvas and
 // the DOM. The frame loop allocates nothing of its own (the physics engine returns small vectors when read).
 import { Application } from 'playcanvas';
@@ -14,7 +15,7 @@ import { newBody, stepBody, wishFromInput } from '../sim/movement';
 import { hitDeltaV, hitImpulse, hitImpulseScale, holdPoint, pickTarget, swing, throwArc, throwPitch, throwVelocity } from '../sim/interact';
 import { halfHeight, placeObjects, reachRadius } from '../sim/objects';
 import { blendParts, characterReach, flail, newPose as newBodyPose, PART_COUNT, poseParts, seatPose, standPose, startle } from '../sim/character';
-import { cockpitGeometry, flying, faceOf, knockOut, NoiseField, npcGeometry, NPC_GET_UP, placeNpcs, punchKnock, pushOutOfNpcs, standUpAt, updateNpc, type NoiseKind } from '../sim/npc';
+import { cockpitGeometry, planeGeometry, flying, faceOf, knockOut, NoiseField, npcGeometry, NPC_GET_UP, placeNpcs, punchKnock, pushOutOfNpcs, standUpAt, updateNpc, type NoiseKind } from '../sim/npc';
 import { EV_BREAK, EV_GONE, EV_KNOCKOUT, EV_LAND, initPhysics, PhysicsWorld, RESTING } from '../physics/world';
 import { RuleBook, situationLabel, type Rule, type Verb } from '../sim/rules';
 import { Puddles, slips, slipSpin, slipVelocity } from '../sim/liquid';
@@ -28,13 +29,17 @@ import { buildFixturesView } from './fixtures-view';
 import { Score, type ScoreEvent, type Scored } from '../sim/scoring';
 import { ReplayBuffer, type Track } from '../sim/replay';
 import { scoringConfig } from '../data/scoring';
-import { installScoreHud } from './score-hud';
+import { installScoreHud, SCORE_TEXT } from './score-hud';
 import { installSfx } from './sfx';
 import { Breaches, Flight } from '../sim/flight';
 import { flightConfig } from '../data/flight';
 import { fixturesConfig } from '../data/fixtures';
 import { buildPlaneView } from './plane-view';
 import type { Fixture } from '../sim/cabin';
+import { HighlightPicker, Round, Suppression, type RoundEnd } from '../sim/suppression';
+import { suppressionConfig } from '../data/suppression';
+import { roundConfig } from '../data/round';
+import { installResultScreen } from './result-screen';
 import { Vec3 as PcVec3 } from 'playcanvas';
 import type { Part } from '../sim/objects';
 import type { Face } from '../sim/npc';
@@ -81,6 +86,8 @@ const TILT_LAUNCH_SECONDS = 0.5;
 // Chain depths stop here (the physics chain is a byte). Upright passengers are knocked off their feet where the
 // breach pulls at least this share of its full pull.
 const MAX_DEPTH = 250, SUCTION_KNOCK_SHARE = 0.35;
+// The blanket stays on the player this long before the highlights (s).
+const BLANKET_HOLD_SECONDS = 0.8;
 
 /** Read-only state for browser checks (tests/browser/smoke.mjs). */
 export interface DebugSnapshot {
@@ -94,6 +101,9 @@ export interface DebugSnapshot {
   /** The plane (S5): autopilot, attitude (deg), turbulence (0..1), the chain depth that tilted it; open breaches, oxygen
    *  masks down, things gone through a breach. */
   flight: { autopilot: boolean; roll: number; pitch: number; turbulence: number; chain: number }; breaches: number; masks: boolean; suckedOut: number;
+  /** The round (S6): seconds left, how it ended, the ending phase, kept highlights, result shown; the gauge (0..1), its
+   *  stage (-1 none), chasers, catches. */
+  round: { left: number; end: string | null; phase: string; highlights: number; result: boolean }; gauge: number; stage: number; chasing: number; catches: number;
   npcs: { count: number; held: number; out: number; surprised: number; panic: number; thrown: number; knockouts: number; ragdolls: number };
 }
 
@@ -107,7 +117,8 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
   const doc = document, cabin = buildCabin(cabinConfig), scene = buildScene(app, cabin, cc.player);
   const placed = placeObjects(cabin, cabinConfig, objectsConfig);
   const npcs = placeNpcs(cabin, cabinConfig, npcsConfig, cc.torso.depth), geo = npcGeometry(cabin, cabinConfig, FLEE_MARGIN);
-  const cockpitGeo = cockpitGeometry(cabin, cabinConfig, FLEE_MARGIN / 2), geoOf = (i: number) => (npcs[i].cockpit ? cockpitGeo : geo);
+  const cockpitGeo = cockpitGeometry(cabin, cabinConfig, FLEE_MARGIN / 2), geoOf = (i: number) => (npcs[i].cockpit ? cockpitGeo : npcs[i].staff || npcs[i].chasing ? planeGeo : geo);
+  const planeGeo = planeGeometry(cabin, cabinConfig, FLEE_MARGIN / 2);
   const noise = new NoiseField(npcsConfig.noise);
   const store = browserStore(), channel = buildChannel();
   const opened = openSave(store, channel, () => defaultSave(qualityConfig.default, cameraConfig.firstPerson.fovDefault));
@@ -130,7 +141,11 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
   const fixtures = buildFixturesView(app, doors, binsConfig, liquidsConfig.pool, liquidKinds.length ? liquidKinds : ['#6b3d1c']);
   let binsOpened = 0, slipCount = 0;
   // The plane (S5): autopilot and tilt, turbulence, breaches; the cockpit, galley, toilets and hold on screen.
-  const flight = new Flight(flightConfig), breaches = new Breaches(flightConfig.breach), planeView = buildPlaneView(app, cabin, cabinConfig);
+  const flight = new Flight(flightConfig), breaches = new Breaches(flightConfig.breach), planeView = buildPlaneView(app, cabin, cabinConfig, roundConfig.blanket);
+  // The round (S6): the gauge, the clock, chasers' catches, the best moments kept for the end.
+  const gauge = new Suppression(suppressionConfig), round = new Round(roundConfig), picker = new HighlightPicker(roundConfig.highlights);
+  const ending = { phase: 'play' as 'play' | 'blanket' | 'highlights' | 'result', t: 0, end: null as RoundEnd | null, slots: [] as number[], next: 0 };
+  let catches = 0;
   const gravity = { x: 0, y: 0, z: 0 }, pullV = { x: 0, y: 0, z: 0 };
   // What the suction drags along: things the rules give `pull` for the suction event.
   const pullable = new Uint8Array(placed.length);
@@ -142,7 +157,7 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
   const score = new Score(scoringConfig), scored: Scored = { points: 0, combo: 0, comboMultiplier: 1, indirectMultiplier: 1, depth: 1 };
   const scoreHud = installScoreHud(document, scoringConfig), sfx = installSfx(document), screenPt = new PcVec3(), worldPt = new PcVec3();
   let slowMoReadyAt = 0, replays = 0, autoReplay = true;
-  const replay = { active: false, t: 0, end: 0, angle: 0, x: 0, y: 0, z: 0, pending: false };
+  const replay = { active: false, t: 0, end: 0, angle: 0, x: 0, y: 0, z: 0, pending: false, speed: 1, buf: null as ReplayBuffer | null, label: '' };
   // Throw arcs and the hold point also stop at closed bin doors (rebuilt when one opens).
   let solids: readonly { box: Box }[] = [...cabin.solids, ...doors];
   const playerView = buildCharacter(app, scene.root, cc, cc.player, 'player', true);
@@ -166,6 +181,10 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
     { kind: 'byte', src: faceIdx }, { kind: 'byte', src: starOn }, { kind: 'vec', src: doorT },
   ];
   const replayBuf = new ReplayBuffer(scoringConfig.replay.seconds, scoringConfig.replay.sampleHz, liveTracks);
+  // Highlight slots (S6): copies of the replay buffer taken just after the round's best moments, and where they were.
+  const highlightBufs = Array.from({ length: roundConfig.highlights.count }, () => new ReplayBuffer(scoringConfig.replay.seconds, scoringConfig.replay.sampleHz, liveTracks));
+  const highlightAt = new Float32Array(roundConfig.highlights.count * 3), lastIncident = { x: 0, y: 0, z: 0 };
+  const results = installResultScreen(document, () => location.reload());
   const twins = liveTracks.map((t) => (t.kind === 'byte' ? new Uint8Array(t.src.length) : t.kind === 'ref' ? new Array<unknown>(t.src.length).fill(null) : new Float32Array(t.src.length)));
   const rFrame = {
     pos: twins[0] as Float32Array, rot: twins[1] as Float32Array, state: twins[2] as Uint8Array,
@@ -251,6 +270,7 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
   app.on('update', (dt: number) => {
     frame++;
     if (replay.active) { playReplay(dt); return; }
+    if (ending.phase !== 'play') { endingFrame(dt); return; }
     if (takePress(input, 'view')) setMode(toggleView(mode));
     takeLook(input, drag);
     dragLook(look, drag.dx, drag.dy, inputConfig.look.touchDegPerPx, cameraConfig);
@@ -329,12 +349,22 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
     scoreHud.update(dt);
     replayBuf.record(time);
     if (replay.pending) startReplay();
+    const slot = picker.due(time);
+    if (slot >= 0) { highlightBufs[slot].copyFrom(replayBuf); highlightAt[slot * 3] = lastIncident.x; highlightAt[slot * 3 + 1] = lastIncident.y; highlightAt[slot * 3 + 2] = lastIncident.z; }
+    gauge.step(dt);
+    const st = gauge.stage();
+    scoreHud.setGauge(gauge.value, st >= 0 ? suppressionConfig.stages[st].name : '');
+    scoreHud.setTime(round.left(), round.left() <= roundConfig.warnSeconds);
+    const end = round.step(dt, gauge.full());
+    if (end) startEnding(end);
   });
 
   /** One incident scores (PRD 5): points × indirect × combo, a pop-up where it happened, a rising "뿅"; a chain deep
    *  enough asks for the slow-motion replay. */
   function incident(kind: ScoreEvent, depth: number, x: number, y: number, z: number): void {
     score.add(kind, depth, scored);
+    gauge.add(kind); picker.scored(scored.points, time);
+    lastIncident.x = x; lastIncident.y = y; lastIncident.z = z;
     const c = scoringConfig;
     worldPt.set(x, y + POPUP_LIFT, z);
     if (cam.camera) {
@@ -345,24 +375,69 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
     if (autoReplay && scored.depth >= c.slowMo.minDepth && time >= slowMoReadyAt && !replay.active) { replay.pending = true; replay.x = x; replay.y = y; replay.z = z; }
   }
 
+  /** The round is over (S6): suppressed → the blanket drops over the player first; then the highlights, then the
+   *  result screen. The game stands still from here. */
+  function startEnding(end: RoundEnd): void {
+    ending.end = end; ending.t = 0;
+    ending.phase = end === 'suppressed' ? 'blanket' : 'highlights';
+    hud.setSituation(null); fixtures.update(doorT, puddles, null, time);
+    if (ending.phase === 'highlights') { ending.slots = picker.order(); ending.next = 0; nextHighlight(); }
+  }
+  function endingFrame(dt: number): void {
+    ending.t += dt;
+    takePress(input, 'grab'); takePress(input, 'hit'); takePress(input, 'jump'); takePress(input, 'view'); takeLook(input, drag);
+    if (ending.phase === 'blanket') {
+      planeView.setBlanket(body.x, body.z, ending.t / roundConfig.blanket.seconds);
+      if (ending.t >= roundConfig.blanket.seconds + BLANKET_HOLD_SECONDS) { ending.phase = 'highlights'; ending.slots = picker.order(); ending.next = 0; nextHighlight(); }
+    }
+    takePress(input, 'situation');
+    scoreHud.update(dt); hud.update(dt);
+  }
+  /** Plays the next kept highlight, best first; after the last, the result screen. */
+  function nextHighlight(): void {
+    while (ending.next < ending.slots.length) {
+      const s = ending.slots[ending.next++], buf = highlightBufs[s];
+      if (buf.size < 2) continue;
+      replay.x = highlightAt[s * 3]; replay.y = highlightAt[s * 3 + 1]; replay.z = highlightAt[s * 3 + 2];
+      playBuffer(buf, buf.oldest, roundConfig.highlights.playSpeed, SCORE_TEXT.highlight(ending.next, ending.slots.length));
+      return;
+    }
+    ending.phase = 'result';
+    results.show({
+      ending: roundConfig.endings[ending.end ?? 'timeUp'], score: score.total, bestCombo: score.bestCombo, deepest: score.deepest,
+      knockouts: npcs.reduce((a, n) => a + n.knockouts, 0), broken: world.broken - suckedOut, gone: suckedOut,
+    });
+  }
+
   /** Slow-motion replay (PRD 5): the last replaySeconds again at `speed`, from a 3rd-person camera orbiting the
    *  incident; the game waits meanwhile. */
   function startReplay(): void {
     replay.pending = false;
-    if (replayBuf.size < 2) return;
+    if (replayBuf.size < 2 || ending.phase !== 'play') return;
     const c = scoringConfig.slowMo;
-    replay.active = true; replay.end = replayBuf.newest; replay.t = Math.max(replayBuf.oldest, replay.end - c.replaySeconds);
-    replay.angle = look.yaw; slowMoReadyAt = time + c.cooldownSeconds; replays++;
-    scoreHud.setReplay(true);
+    playBuffer(replayBuf, replayBuf.newest - c.replaySeconds, c.speed, SCORE_TEXT.replay);
+    slowMoReadyAt = time + c.cooldownSeconds; replays++;
+  }
+  /** Plays `buf` from `from` to its end at `speed` around replay.x/y/z, with the replay tag `label`. */
+  function playBuffer(buf: ReplayBuffer, from: number, speed: number, label: string): void {
+    replay.buf = buf; replay.speed = speed; replay.label = label;
+    replay.active = true; replay.end = buf.newest; replay.t = Math.max(buf.oldest, from);
+    replay.angle = look.yaw;
+    scoreHud.setReplay(true, label);
     scene.fpArms.enabled = false;
     for (const p of playerView.parts) p.enabled = true;
     fadeCharacter(playerView, 1);
   }
   function playReplay(dt: number): void {
     const c = scoringConfig.slowMo;
-    replay.t += dt * c.speed;
-    if (replay.t >= replay.end) { replay.active = false; scoreHud.setReplay(false); return; }
-    replayBuf.read(replay.t, twins);
+    replay.t += dt * replay.speed;
+    // A tap on the big button skips it.
+    if (replay.t >= replay.end || takePress(input, 'situation')) {
+      replay.active = false; scoreHud.setReplay(false);
+      if (ending.phase === 'highlights') nextHighlight();
+      return;
+    }
+    replay.buf!.read(replay.t, twins);
     objectsView.update(rFrame, false, 0, 0, 0, arc, 0, time, pose);
     for (const n of npcs) {
       const v = npcViews[n.id];
@@ -434,7 +509,8 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
       for (const e of r.effects) {
         if (e === 'bank') flight.yank(f.x < 0 ? -1 : 1, 1, rng);
         else if (e === 'autopilotOff') flight.disengage(1, rng);
-        else if (e === 'breach' && !windowBroken[f.id]) {
+        // A window breaks only while a breach slot is free (a broken window always pulls).
+        else if (e === 'breach' && !windowBroken[f.id] && !breaches.full()) {
           windowBroken[f.id] = 1; breaches.open(f.x, f.y, f.z, 1); scene.breakWindow(f.part);
           if (masksT < 0) masksT = 0;
           incident('breach', 1, f.x, f.y, f.z); sfx.crash();
@@ -607,6 +683,16 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
       if (n.state === 'out') { people.torso(i, tmp); n.x = tmp.x; n.z = tmp.z; }
       noise.sample(n.x, n.z, heard);
       lastX[i] = n.x; lastZ[i] = n.z;
+      // From their stage of the gauge on, they come after the player (S6); a chaser that reaches them catches them.
+      const from = n.type.chaseFrom;
+      n.chasing = from !== null && gauge.value >= from && people.held !== i;
+      n.targetX = body.x; n.targetZ = body.z;
+      if (n.chasing && n.state === 'calm' && n.holdT <= 0 && Math.hypot(n.x - body.x, n.z - body.z) < suppressionConfig.catch.radius) {
+        gauge.caught(); catches++; n.holdT = suppressionConfig.catch.cooldownSeconds;
+        const d = Math.hypot(body.x - n.x, body.z - n.z) || 1, push = suppressionConfig.catch.push;
+        body.vx += (body.x - n.x) / d * push; body.vz += (body.z - n.z) / d * push;
+        noise.add('hit', body.x, body.z);
+      }
       if (updateNpc(n, dt, heard, people.held === i ? Infinity : people.torsoSpeed[i], geoOf(i), npcsConfig, rng) === NPC_GET_UP) getUp(i);
       // A walker stepping on a puddle slips (rules: slip + person), feet first and tumbling back. Their speed is what
       // this frame's walk moved them.
@@ -648,7 +734,7 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
   /** Draw transforms of upright passenger i (and, while getting up, the blend from where the ragdoll lay). */
   function posePassenger(i: number, t: number): void {
     const n = npcs[i];
-    if (n.seated) seatPose(cc, n.seatX, n.cushion, n.seatZ, n.yaw, bodyPose);
+    if (n.seated && !n.type.stands) seatPose(cc, n.seatX, n.cushion, n.seatZ, n.yaw, bodyPose);
     else standPose(cc, n.x, n.y, n.z, n.yaw, n.stride, n.moving, bodyPose);
     if (n.state === 'surprised') startle(bodyPose);
     else if (n.state === 'panic') flail(bodyPose, t + i);
@@ -665,7 +751,9 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
     // The torso's up axis, flattened: the way the head points while lying.
     const ux = 2 * (qx * qy - qw * qz), uz = 2 * (qy * qz + qw * qx);
     const yaw = Math.hypot(ux, uz) > 1e-3 ? Math.atan2(-ux, -uz) : npcs[i].yaw;
-    standUpAt(npcs[i], snapPos[b * 3], snapPos[b * 3 + 2], yaw, geoOf(i));
+    // They stand up in the zone where they lie (the doors between zones are open since S5).
+    const z = snapPos[b * 3 + 2], zs = cabin.zones;
+    standUpAt(npcs[i], snapPos[b * 3], z, yaw, z < zs.cockpit[1] ? cockpitGeo : z >= zs.economy[0] && z <= zs.economy[1] ? geo : planeGeo);
     slipGrace[i] = liquidsConfig.slip.graceSeconds;
     people.recover(i);
     posePassenger(i, time);
@@ -752,10 +840,12 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
     if (holding !== world.holding()) { holding = world.holding(); hud.setHolding(holding); }
   }
 
-  (window as unknown as { __fp: { snapshot(): DebugSnapshot; object(i: number): unknown; npc(i: number): unknown; parts(i: number): number[]; place(x: number, z: number, yawDeg: number): void; puddle(i: number): unknown; replayNow(): void; autoReplay(on: boolean): void } }).__fp = {
+  (window as unknown as { __fp: { snapshot(): DebugSnapshot; object(i: number): unknown; npc(i: number): unknown; parts(i: number): number[]; place(x: number, z: number, yawDeg: number): void; puddle(i: number): unknown; replayNow(): void; autoReplay(on: boolean): void; suppress(v: number): void; timeLeft(s: number): void } }).__fp = {
     snapshot: () => ({
       frame, mode, orientation, x: body.x, y: body.y, z: body.z, yawDeg: look.yaw * DEG, cameraDistance: pose.distance, pulled: pose.pulled,
       camera: { x: pose.x, y: pose.y, z: pose.z }, cabin: { halfWidth: cabin.halfWidth, length: cabin.length, height: cabin.height, zMin: cabin.zMin, zMax: cabin.zMax },
+      round: { left: round.left(), end: ending.end, phase: ending.phase, highlights: picker.order().length, result: results.visible() },
+      gauge: gauge.value, stage: gauge.stage(), chasing: npcs.filter((n) => n.chasing).length, catches,
       flight: { autopilot: flight.autopilot, roll: flight.roll, pitch: flight.pitch, turbulence: flight.turbulence, chain: flight.chain }, breaches: breaches.active(), masks: masksT >= 0, suckedOut,
       faded: fadedCount, avatarOpacity: avatarAlpha, tutorial: guide.step(), save: opened.status, layout,
       objects: { count: world.count, held: world.held, target, targetType: target < 0 ? '' : target < world.count ? world.types[target].id : 'passenger', broken: world.broken, thrown: world.thrown, pieces: world.activePieces() },
@@ -774,9 +864,12 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
     /** Checks only: play the slow-motion replay now, around the player. */
     /** Checks only: switch the automatic slow-motion replay off (sections that test other things). */
     autoReplay: (on: boolean) => { autoReplay = on; },
+    /** Checks only: set the suppression gauge; set the seconds left in the round. */
+    suppress: (v: number) => { gauge.value = v; },
+    timeLeft: (s: number) => { round.elapsed = roundConfig.seconds - s; },
     replayNow: () => { replay.pending = true; replay.x = body.x; replay.y = body.y + EVENT_Y; replay.z = body.z; },
     puddle: (i: number) => ({ x: puddles.x[i], z: puddles.z[i], r: puddles.radius(i), active: puddles.active[i] }),
     npc: (i: number) => { const n = npcs[i]; people.torso(i, tmp); return { cockpit: n.cockpit, type: n.type.id, state: n.state, seated: n.seated, strolling: n.strolling, strollT: +n.strollT.toFixed(1), out: people.out[i], x: tmp.x, y: tmp.y, z: tmp.z }; },
   };
-  app.once('destroy', () => { world.dispose(); scoreHud.dispose(); sfx.dispose(); disposeInput(); disposeSettings(); hud.dispose(); guide.dispose(); removeEventListener('resize', relayout); });
+  app.once('destroy', () => { results.dispose(); world.dispose(); scoreHud.dispose(); sfx.dispose(); disposeInput(); disposeSettings(); hud.dispose(); guide.dispose(); removeEventListener('resize', relayout); });
 }

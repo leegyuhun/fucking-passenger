@@ -1,13 +1,13 @@
 // Browser smoke check of the built game (npm run test:browser builds first). Headless Chromium with SwiftShader and
 // emulated touch: it is a functional check, not device or performance evidence. Screenshots go to
-// docs/sprints/sprint-005/evidence/ (git-ignored).
+// docs/sprints/sprint-006/evidence/ (git-ignored).
 import { chromium } from '@playwright/test';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { preview } from 'vite';
 
-const evidence = resolve(process.env.FP_EVIDENCE || 'docs/sprints/sprint-005/evidence');
+const evidence = resolve(process.env.FP_EVIDENCE || 'docs/sprints/sprint-006/evidence');
 await mkdir(evidence, { recursive: true });
 const server = await preview({ preview: { port: 0, host: '127.0.0.1' }, logLevel: 'silent' });
 const url = server.resolvedUrls.local[0];
@@ -270,10 +270,12 @@ try {
     s = await snap();
     await page.screenshot({ path: `${evidence}/s5-tilt.png` });
     check(off && banked && s.flight.chain === 2 && s.score.deepest >= 3, 'punching the captain: autopilot off (step 2), the plane banks, the tilt scores one step deeper', `roll ${s.flight.roll.toFixed(1)}, deepest ${s.score.deepest}, score ${s.score.total}`);
-    const level = await page.waitForFunction(() => window.__fp.snapshot().flight.autopilot, null, { timeout: 40000 }).then(() => true, () => false);
+    // The chain fills the suppression gauge (S6); keep it empty here so the round does not end mid-check.
+    let level = false;
+    for (let k = 0; k < 80 && !level; k++) { await page.evaluate(() => window.__fp.suppress(0)); await sleep(500); level = (await snap()).flight.autopilot; }
     check(level, 'the copilot levels the plane and the autopilot comes back on');
     // A window seat on the right, facing the window: break it.
-    await page.evaluate(() => window.__fp.place(1.3, 5.0, -90)); await sleep(700);
+    await page.evaluate(() => { window.__fp.suppress(0); window.__fp.place(1.3, 5.0, -90); }); await sleep(700);
     s = await snap();
     check(s.situation.kind === 'window' && s.situation.label === '창문 깨기', 'by a window the button reads 창문 깨기', s.situation.label);
     await tapButton(page, 'situation');
@@ -282,6 +284,43 @@ try {
     s = await snap();
     await page.screenshot({ path: `${evidence}/s5-breach.png` });
     check(s.breaches === 1 && s.masks, 'the window breaks open: suction starts and the oxygen masks drop', `breaches ${s.breaches}, masks ${s.masks}, sucked out ${s.suckedOut}`);
+    await ctx.close();
+  }
+  // ── S6: one round start to end — the gauge brings chasers, a full gauge ends it (blanket, highlights, result),
+  //    "한 판 더" starts a new round; the clock running out ends one too ──
+  {
+    const { ctx, page, snap } = await open({ width: 390, height: 844 }, true);
+    await page.evaluate(() => window.__fp.autoReplay(false));
+    await sleep(800);
+    let s = await snap();
+    const pill = await page.locator('#score').boundingBox(), card = await page.locator('#tutorial').boundingBox();
+    check(s.gauge === 0 && s.round.left > 290 && s.round.phase === 'play' && pill && card && pill.y + pill.height <= card.y, 'a round starts with an empty gauge and the clock running; the guide card stays below the score', `left ${s.round.left.toFixed(0)}`);
+    await page.evaluate(() => window.__fp.place(0, 6.3, -60)); await sleep(400);
+    await tapButton(page, 'situation'); await sleep(2500);
+    s = await snap();
+    check(s.gauge > 0, 'incidents raise the suppression gauge', s.gauge.toFixed(2));
+    await page.evaluate(() => window.__fp.suppress(0.6));
+    await page.waitForFunction(() => window.__fp.snapshot().chasing >= 3, null, { timeout: 5000 }).catch(() => {});
+    s = await snap();
+    await page.screenshot({ path: `${evidence}/s6-chase.png` });
+    check(s.chasing >= 3 && s.stage === 1, 'past 50 %: crew and security come after the player', `chasing ${s.chasing}, stage ${s.stage}`);
+    const ended = await page.waitForFunction(() => window.__fp.snapshot().round.end === 'suppressed', null, { timeout: 40000 }).then(() => true, () => false);
+    s = await snap();
+    check(ended && s.catches >= 1, 'they catch the player until the gauge is full: the round ends suppressed', `catches ${s.catches}`);
+    await sleep(900); await page.screenshot({ path: `${evidence}/s6-blanket.png` });
+    const shown = await page.waitForFunction(() => window.__fp.snapshot().round.result, null, { timeout: 60000 }).then(() => true, () => false);
+    await page.screenshot({ path: `${evidence}/s6-result.png` });
+    const title = await page.locator('#result h2').textContent();
+    check(shown && title === '제압당했다!', 'after the highlights the result screen shows how it ended and the score', `${title}`);
+    const again = await page.locator('#result .result-again').boundingBox();
+    check(again && again.height >= 44, '"한 판 더" is a big enough button');
+    await page.locator('#result .result-again').click();
+    await page.waitForFunction(() => window.__fp && window.__fp.snapshot().frame > 5 && window.__fp.snapshot().round.phase === 'play', null, { timeout: 60000 }).catch(() => {});
+    s = await snap();
+    check(s.score.total === 0 && s.gauge === 0, '"한 판 더" starts a new round');
+    await page.evaluate(() => window.__fp.timeLeft(1));
+    const timeUp = await page.waitForFunction(() => window.__fp.snapshot().round.result, null, { timeout: 30000 }).then(() => true, () => false);
+    check(timeUp && await page.locator('#result h2').textContent() === '착륙했다 — 운항 종료', 'the clock running out ends the round too');
     await ctx.close();
   }
   // ── Landscape phone, first start ──

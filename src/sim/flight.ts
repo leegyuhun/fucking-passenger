@@ -51,9 +51,10 @@ export class Flight {
   private shakeT = 0;
   constructor(private readonly cfg: FlightConfig) { this.nextTurb = cfg.turbulence.firstSeconds; }
 
-  /** The autopilot lets go (a pilot knocked out on the yoke, the switch). False when it was off already. */
+  /** The autopilot lets go (a pilot knocked out on the yoke, the switch). False when it was off already; then a pilot
+   *  who was taking over starts again from the beginning, and the tilt from now on counts from this cause. */
   disengage(chain: number, rng: Rng): boolean {
-    if (!this.autopilot) return false;
+    if (!this.autopilot) { this.reactT = 0; this.levelT = 0; this.chain = chain; return false; }
     const d = this.cfg.drift;
     this.autopilot = false; this.chain = chain; this.reactT = 0; this.levelT = 0;
     this.driftRoll = (rng.next() < 0.5 ? -1 : 1) * (d.rollDegMin + rng.next() * (d.rollDegMax - d.rollDegMin));
@@ -140,6 +141,8 @@ export class Breaches {
     this.x[s] = x; this.y[s] = y; this.z[s] = z; this.left[s] = this.cfg.seconds; this.depth[s] = depth; this.opened++;
     return s;
   }
+  /** Every slot holds an open breach (no more can open until one closes). */
+  full(): boolean { return this.active() >= this.left.length; }
   step(dt: number): void { for (let i = 0; i < this.left.length; i++) if (this.left[i] > 0) this.left[i] = Math.max(0, this.left[i] - dt); }
   active(): number { let n = 0; for (let i = 0; i < this.left.length; i++) if (this.left[i] > 0) n++; return n; }
   /** The pull (m/s²) at a point from every open breach, into `out`; returns the slot of the nearest breach within

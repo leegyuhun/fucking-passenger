@@ -6,6 +6,8 @@ import type { ScoringConfig } from '../sim/scoring';
 export const SCORE_TEXT = Object.freeze({
   combo: (n: number, m: number) => `${n}콤보 ×${m}`,
   replay: '리플레이',
+  highlight: (i: number, n: number) => `하이라이트 ${i}/${n}`,
+  time: (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`,
   points: (p: number) => `+${p.toLocaleString('ko-KR')}`,
 });
 
@@ -15,7 +17,11 @@ export interface ScoreHud {
   setCombo(n: number, multiplier: number, left: number): void;
   /** A pop-up at screen point (x, y): points, label, and an optional second line (indirect damage). */
   popup(x: number, y: number, points: number, label: string, extra: string, big: boolean): void;
-  setReplay(on: boolean): void;
+  /** on: the replay presentation; label: the tag text (리플레이, 하이라이트 n/N). */
+  setReplay(on: boolean, label?: string): void;
+  /** Suppression gauge (0..1) and its stage name ('' below the first stage); seconds left in the round. */
+  setGauge(value: number, stage: string): void;
+  setTime(secondsLeft: number, warn: boolean): void;
   update(dt: number): void;
   dispose(): void;
 }
@@ -24,7 +30,13 @@ export function installScoreHud(doc: Document, cfg: ScoringConfig): ScoreHud {
   const el = (tag: string, id: string, cls = '') => { const e = doc.createElement(tag); if (id) e.id = id; if (cls) e.className = cls; return e; };
   const root = el('div', 'score-hud');
   const pill = el('div', 'score'), total = el('strong', ''), combo = el('span', 'combo'), bar = el('i', 'combo-bar');
-  combo.hidden = true; combo.append(bar); pill.append(total, combo);
+  combo.hidden = true; combo.append(bar);
+  // Suppression gauge under the score (PRD 6.1 / NFR-05: always readable), the stage name, and the round clock.
+  const gauge = el('div', '', 'gauge'), fill = el('i', '', 'gauge-fill'), stageEl = el('span', '', 'gauge-stage'), clock = el('span', '', 'clock');
+  gauge.append(fill); stageEl.hidden = true;
+  // First row: the score and the round clock.
+  const top = el('div', '', 'score-top'); top.append(total, clock);
+  pill.append(top, combo, gauge, stageEl);
   const banner = el('div', 'replay'); banner.textContent = SCORE_TEXT.replay; banner.hidden = true;
   const bars = [el('div', '', 'letterbox top'), el('div', '', 'letterbox bottom')]; for (const b of bars) b.hidden = true;
   const comboText = doc.createTextNode('');
@@ -36,7 +48,7 @@ export function installScoreHud(doc: Document, cfg: ScoringConfig): ScoreHud {
     return { p, a, b, c, age: Infinity, x: 0, y: 0 };
   });
   doc.body.append(root);
-  let shownTotal = -1, shownCombo = '', next = 0;
+  let shownTotal = -1, shownCombo = '', next = 0, shownGauge = -1, shownStage = '', shownClock = '';
   return {
     setScore(t) { if (t !== shownTotal) { shownTotal = t; total.textContent = t.toLocaleString('ko-KR'); } },
     setCombo(n, m, left) {
@@ -51,7 +63,17 @@ export function installScoreHud(doc: Document, cfg: ScoringConfig): ScoreHud {
       s.x = x; s.y = y; s.age = 0; s.p.hidden = false;
       s.p.style.left = `${x}px`; s.p.style.top = `${y}px`; s.p.style.opacity = '1';
     },
-    setReplay(on) { banner.hidden = !on; for (const b of bars) b.hidden = !on; root.classList.toggle('replaying', on); },
+    setReplay(on, label = SCORE_TEXT.replay) { banner.textContent = label; banner.hidden = !on; for (const b of bars) b.hidden = !on; root.classList.toggle('replaying', on); },
+    setGauge(value, stage) {
+      const v = Math.round(value * 100);
+      if (v !== shownGauge) { shownGauge = v; fill.style.transform = `scaleX(${(v / 100).toFixed(2)})`; gauge.classList.toggle('hot', value >= 0.75); }
+      if (stage !== shownStage) { shownStage = stage; stageEl.textContent = stage; stageEl.hidden = stage === ''; }
+    },
+    setTime(left, warn) {
+      const t = SCORE_TEXT.time(Math.ceil(left));
+      if (t !== shownClock) { shownClock = t; clock.textContent = t; }
+      clock.classList.toggle('warn', warn);
+    },
     update(dt) {
       for (const s of pops) {
         if (s.age === Infinity) continue;

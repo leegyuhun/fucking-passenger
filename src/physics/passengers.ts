@@ -124,7 +124,9 @@ export class Passengers {
   /** Knock-out: the ragdoll takes over from the last pose with velocity v (all parts). Already out: v is added. The
    *  body counts as launched for `launch` seconds. */
   knockOut(i: number, v: Vec3, launch = 0, chain = 1): void {
-    if (launch > 0) this.chain[i] = chain;
+    // A fresh knock-out sets the chain (what they set off happens at this depth); a push on someone down keeps it
+    // unless it launches them again.
+    if (launch > 0 || !this.out[i]) this.chain[i] = chain;
     this.launched[i] = Math.max(this.launched[i], launch);
     if (this.out[i]) { this.push(i, v); return; }
     this.out[i] = 1; this.order[i] = this.orderNext++; this.frozen[i] = 0;
@@ -173,7 +175,8 @@ export class Passengers {
   /** Picks passenger i up by the torso (knocks them out first if upright). */
   grab(i: number): boolean {
     if (this.held >= 0) return false;
-    if (!this.out[i]) this.knockOut(i, { x: 0, y: 0, z: 0 });
+    // Grabbed by the player: their own doing (step 1), so what the body sets off is step 2.
+    if (!this.out[i]) this.knockOut(i, { x: 0, y: 0, z: 0 }, 0, 2);
     if (this.frozen[i]) this.unfreeze(i);
     const b = i * PART_COUNT, torso = this.bodies[b + TORSO], p = torso.translation();
     this.hold.x = p.x; this.hold.y = p.y; this.hold.z = p.z;

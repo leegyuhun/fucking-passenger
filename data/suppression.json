@@ -1,0 +1,22 @@
+{
+  "status": "PROVISIONAL",
+  "rise": {
+    "break": 0.025,
+    "knockOut": 0.05,
+    "slip": 0.03,
+    "binOpen": 0.012,
+    "spill": 0.01,
+    "tilt": 0.08,
+    "breach": 0.1,
+    "suckedOut": 0.01
+  },
+  "quietSeconds": 6,
+  "decayPerSecond": 0.012,
+  "stages": [
+    { "at": 0.25, "name": "승무원 경계" },
+    { "at": 0.5, "name": "보안요원 출동" },
+    { "at": 0.75, "name": "승객들이 막는다" },
+    { "at": 1, "name": "제압!" }
+  ],
+  "catch": { "radius": 0.62, "rise": 0.12, "cooldownSeconds": 1.6, "push": 2.2 }
+}

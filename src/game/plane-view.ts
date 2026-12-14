@@ -7,7 +7,7 @@ import type { Cabin, CabinConfig } from '../sim/cabin';
 // Presentation sizes (m), colours and timings.
 const YOKE = { column: 0.05, h: 0.22, bar: 0.32, grip: 0.06 }, SCREEN = { w: 0.32, h: 0.2, t: 0.02 }, LAMP = 0.07;
 const OVEN = { w: 0.5, h: 0.42, d: 0.04, y: 1.15 }, MASK = { size: 0.1, tube: 0.012, drop: 0.55, seconds: 0.5, sway: 0.15, swayHz: 1.3 };
-const NET = { bar: 0.03 };
+const NET = { bar: 0.03 }, BLANKET = { w: 0.9, t: 0.05, d: 0.8, hang: 0.9, restY: 1.0 };
 const C = {
   screen: '#3dd6ff', screen2: '#7bd389', panel: '#11151f', yoke: '#22223b', grip: '#e63946', on: '#7bd389', off: '#ff3b30',
   oven: '#c9ced8', ovenGlass: '#22223b', coffee: '#e63946', lid: '#f2f2f2', mask: '#ffd23f', tube: '#f5f5f5', net: '#ffb703',
@@ -31,9 +31,11 @@ function box(parent: Entity, m: StandardMaterial, sx: number, sy: number, sz: nu
 export interface PlaneView {
   /** autopilot: its light; roll (deg): the yokes lean; masksT: seconds since the masks dropped (-1: still up). */
   update(autopilot: boolean, roll: number, masksT: number, time: number): void;
+  /** The suppression blanket (S6) over (x, z): k 0 = high above, 1 = on the player; k < 0 hides it. */
+  setBlanket(x: number, z: number, k: number): void;
 }
 
-export function buildPlaneView(app: Application, cabin: Cabin, c: CabinConfig): PlaneView {
+export function buildPlaneView(app: Application, cabin: Cabin, c: CabinConfig, blanket: { color: string; dropHeight: number }): PlaneView {
   const root = new Entity('plane'); app.root.addChild(root);
   const m = Object.fromEntries(Object.entries(C).map(([k, v]) => [k, mat(v, k === 'screen' || k === 'screen2' || k === 'on' || k === 'off' ? 0.9 : 0)])) as Record<keyof typeof C, StandardMaterial>;
   // Cockpit: screens on the console top, a lamp for the autopilot, and the yokes.
@@ -78,8 +80,19 @@ export function buildPlaneView(app: Application, cabin: Cabin, c: CabinConfig): 
     box(g, m.mask, MASK.size, MASK.size * 0.8, MASK.size, 0, -MASK.drop, 0, 'cone');
     masks.push(g);
   }
+  // The blanket thrown over the player when the round is lost: a big soft slab with a fold.
+  const cloth = new Entity('blanket'); cloth.enabled = false; root.addChild(cloth);
+  const clothMat = mat(blanket.color);
+  box(cloth, clothMat, BLANKET.w, BLANKET.t, BLANKET.d, 0, 0, 0);
+  for (const s of [-1, 1]) box(cloth, clothMat, BLANKET.t, BLANKET.hang, BLANKET.d, s * BLANKET.w / 2, -BLANKET.hang / 2, 0);
   let shownOn = true, masksShown = false;
   return {
+    setBlanket(x, z, k) {
+      cloth.enabled = k >= 0;
+      if (k < 0) return;
+      const e = Math.min(1, k), y = BLANKET.restY + (1 - e * e) * blanket.dropHeight;
+      cloth.setLocalPosition(x, y, z); cloth.setLocalEulerAngles(0, (1 - e) * 90, (1 - e) * 25);
+    },
     update(autopilot, roll, masksT, time) {
       if (autopilot !== shownOn) { shownOn = autopilot; lampOn.enabled = autopilot; lampOff.enabled = !autopilot; }
       for (const y of yokes) y.setLocalEulerAngles(0, 0, -roll * 0.8);

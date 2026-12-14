@@ -48,6 +48,25 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #9fd1fa; ove
 #score-hud .letterbox { position: fixed; left: 0; right: 0; height: 9vh; background: rgba(0, 0, 0, 0.85); z-index: 1; }
 #score-hud .letterbox.top { top: 0; } #score-hud .letterbox.bottom { bottom: 0; }
 
+/* Suppression gauge (under the score) and the round clock (S6). */
+#score .gauge { position: relative; height: 6px; margin: 3px 0 2px; border-radius: 3px; background: rgba(255, 255, 255, 0.22); overflow: hidden; min-width: 96px; }
+#score .gauge-fill { position: absolute; inset: 0; background: #ffd23f; transform-origin: left; transform: scaleX(0); }
+#score .gauge.hot .gauge-fill { background: #ff3b30; }
+#score .gauge-stage { font: 800 11px system-ui, sans-serif; color: #ffb4a8; }
+#score .score-top { display: flex; align-items: baseline; gap: 10px; }
+#score .clock { padding: 0 6px; border-radius: 7px; color: #c9d6ff; font: 800 13px system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+#score .clock.warn { background: #e63946; color: #fff; }
+/* Result screen (S6). */
+#result { position: fixed; inset: 0; z-index: 6; display: flex; align-items: center; justify-content: center; background: rgba(15, 20, 35, 0.55); }
+#result .result-card { width: min(340px, calc(100vw - 32px)); padding: 18px 20px 20px; border-radius: 20px; background: #fffdf5; color: #1d2a44; text-align: center; box-shadow: 0 8px 0 #1d2a44; }
+#result h2 { margin: 0 0 8px; font: 900 22px system-ui, sans-serif; }
+#result .result-score { display: flex; flex-direction: column; margin-bottom: 10px; }
+#result .result-score span { font: 800 13px system-ui, sans-serif; color: #6b7280; }
+#result .result-score strong { font: 900 40px system-ui, sans-serif; color: #e63946; font-variant-numeric: tabular-nums; }
+#result dl { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; margin: 0 0 14px; text-align: left; font: 700 15px system-ui, sans-serif; }
+#result dd { margin: 0; text-align: right; font-weight: 900; font-variant-numeric: tabular-nums; }
+#result .result-again { min-height: 52px; width: 100%; border: 0; border-radius: 16px; background: #ffd23f; color: #1d2a44; font: 900 18px system-ui, sans-serif; box-shadow: 0 4px 0 #c99a00; }
+
 /* Settings panel (src/game/settings-menu.ts; reference: Frontline Forge S24). Top/right are set from the layout. */
 #settings-menu { position: fixed; width: min(240px, calc(100vw - 24px)); z-index: 5; padding: 10px; border-radius: 14px; background: rgba(29, 42, 68, 0.95); color: #fff; }
 #settings-menu .settings-main, #settings-menu .settings-confirm { display: flex; flex-direction: column; gap: 6px; }
@@ -60,10 +79,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #9fd1fa; ove
 #settings-menu .settings-item:disabled { opacity: 0.5; }
 #settings-menu .settings-message { margin: 0 2px 4px; font-size: 13px; line-height: 1.45; word-break: keep-all; overflow-wrap: break-word; }
 
-/* First-play guide card (src/game/tutorial-card.ts). Upper middle, below the top buttons: it never covers the stick,
+/* First-play guide card (src/game/tutorial-card.ts). Upper middle, below the top buttons and the score pill (S6): it never covers the stick,
    the button cluster or the player (the player stands in the lower half of the view). */
-#tutorial { position: fixed; top: max(70px, calc(var(--safe-top) + 66px)); left: 50%; transform: translateX(-50%); width: min(320px, calc(100vw - 24px)); z-index: 3;
+#tutorial { position: fixed; top: max(112px, calc(var(--safe-top) + 108px)); left: 50%; transform: translateX(-50%); width: min(320px, calc(100vw - 24px)); z-index: 3;
   padding: 10px 12px; border-radius: 14px; background: rgba(29, 42, 68, 0.9); color: #fff; border: 2px solid #ffd23f; pointer-events: none; }
+/* Landscape: the card sits beside the score pill (the screen is wide enough), so it can stay higher. */
+@media (orientation: landscape) { #tutorial { top: max(70px, calc(var(--safe-top) + 66px)); } }
 #tutorial .tutorial-head { display: flex; align-items: center; gap: 8px; }
 #tutorial .tutorial-step { font: 800 12px system-ui, sans-serif; color: #1d2a44; background: #ffd23f; border-radius: 9px; padding: 1px 7px; font-variant-numeric: tabular-nums; }
 #tutorial .tutorial-step:empty { display: none; }
@@ -80,4 +101,4 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #9fd1fa; ove
 /* [hidden] last and specific enough that no display rule above overrides it. */
 #game[hidden], #error[hidden], #stick[hidden], #toast[hidden], #hint[hidden], #settings-menu[hidden], #tutorial[hidden],
 #settings-menu .settings-main[hidden], #settings-menu .settings-confirm[hidden], #settings-menu .settings-item[hidden],
-#score-hud .popup[hidden], #score-hud .letterbox[hidden], #replay[hidden], #score .combo[hidden] { display: none; }
+#score-hud .popup[hidden], #result[hidden], #score .gauge-stage[hidden], #score-hud .letterbox[hidden], #replay[hidden], #score .combo[hidden] { display: none; }

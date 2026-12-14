@@ -25,7 +25,7 @@ describe('autopilot and tilt', () => {
     run(f, 5, 0, rng);
     expect(f.roll).toBe(0); expect(f.autopilot).toBe(true);
     expect(f.disengage(2, rng)).toBe(true); expect(f.disengage(5, rng)).toBe(false);
-    expect(f.chain).toBe(2);
+    expect(f.chain).toBe(5);   // a later cause (a second pilot down) counts from then on
     run(f, cfg.drift.rollDegMax / cfg.drift.degPerSecond + 1, 0, rng);
     expect(Math.abs(f.roll)).toBeGreaterThanOrEqual(cfg.drift.rollDegMin);
     expect(f.tilt()).toBeGreaterThan(cfg.launchDeg);

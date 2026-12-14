@@ -60,3 +60,14 @@ Done when (ROADMAP): a knocked-out captain → tilt chain works. No play check i
   water and electricity: with S6 (security, crew) and S7 (big events).
 - The 3rd-person camera can sit inside a bin's volume (bins fade rather than block the camera); seen, not fixed.
 - Phone performance with the whole plane: measured in the S8 quality pass.
+
+## 리뷰 후 수정 / After review
+`/code-review` (medium) on the S5 commit found four problems, fixed in the S6 commit (the same files were changing):
+- With the doors open, a passenger knocked into another zone stood up back in economy (or a pilot back in the
+  cockpit) through the wall: they now stand up in the zone where they lie.
+- Grabbing a passenger kept the chain depth of an older knock-out (a pilot grabbed by the player could switch the
+  autopilot off "at depth 6"): a fresh knock-out always sets the chain; a grab is the player's own doing (step 1).
+- A second pilot going down while the autopilot was already off kept the half-done take-over and the old cause: the
+  take-over starts again and the tilt counts from the new cause.
+- A fifth broken window silently replaced the oldest breach while that window still looked broken: a window breaks
+  only while a breach slot is free.
