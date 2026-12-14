@@ -40,7 +40,8 @@ Every tunable number and every game table is a JSON file in `data/` with a stric
 
 Tables so far: `cabin`, `camera`, `controls`, `input`, `movement`, `quality`, `tutorial` (S0); `tags`, `objects`,
 `interaction`, `physics` (S1); `character`, `npcs` (S2); `rules` (verbs and `trigger + tag → effects`), `liquids`,
-`bins` (S3; `tags` grew to the PRD 3.2 list plus `container` and `person`). `objects` checks its tags against `tags`,
+`bins` (S3; `tags` grew to the PRD 3.2 list plus `container` and `person`); `scoring` (S4: points per event, combo
+levels, indirect multipliers, slow-motion and replay timing). `objects` checks its tags against `tags`,
 its liquid specs against the `liquid` tag and its placements against `cabin`; `quality` checks its debris counts
 against `physics.piecePool`; `npcs` checks its placements against `cabin`, its looks and the seats `objects` already
 uses, and its tags against `tags`; `character` checks the mass shares add up; `rules` checks every trigger (a verb or
@@ -73,6 +74,8 @@ that in place a new object, NPC, mission or event works by adding data only (NFR
 | `src/sim/situation.ts` | the situation button's pick: interest × facing × nearness (S3) |
 | `src/sim/bins.ts` | overhead-bin settings, inside-a-bin test, door swing (S3) |
 | `src/sim/rng.ts` | seeded random numbers passed into sim code (S3) |
+| `src/sim/scoring.ts` | chaos score: event points × indirect (chain depth) × combo, combo timer, best combo, deepest chain (S4) |
+| `src/sim/replay.ts` | replay ring buffer: fixed-rate samples of typed arrays (positions, rotations, bytes, references), interpolated reads (S4) |
 | `src/physics/world.ts` | Rapier world: cabin colliders, bin doors (open, tip out), object bodies, held object, throws, hits, breaking, piece pool; collision events (knock-outs) and the event ring (S1–S3) |
 | `src/physics/passengers.ts` | upright bodies and ragdolls of the passengers, grab / throw / knock-out / recovery, ragdoll cap (S2) |
 | `src/physics/groups.ts` | collision groups and collider owners |
@@ -81,5 +84,7 @@ that in place a new object, NPC, mission or event works by adding data only (NFR
 | `src/game/scene.ts` | placeholder cabin meshes, lights, camera, 1st-person arms, opacity |
 | `src/game/character-view.ts` | the character model (player and passengers): parts, face per state, X eyes, circling stars, fading (S2) |
 | `src/game/objects-view.ts` | object models from their parts, debris pool entities, grab marker, throw-arc dots, liquid shown or not (S1, S3) |
-| `src/game/fixtures-view.ts` | bin doors (hinged, swinging up), puddle pool, the situation ring (S3) |
+| `src/game/fixtures-view.ts` | bin doors (hinged, swinging up, fading in 3rd person), puddle pool, the situation ring (S3) |
+| `src/game/score-hud.ts` | score pill and combo bar, pooled score pop-ups, replay letterbox and tag (S4) |
+| `src/game/sfx.ts` | WebAudio tones: a score blip rising with the combo, a crash; starts on the first touch or key (S4) |
 | `src/game/hud.ts`, `input-dom.ts`, `settings-menu.ts`, `tutorial-card.ts`, `save-store.ts` | DOM and storage |

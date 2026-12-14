@@ -30,6 +30,24 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #9fd1fa; ove
 #hint { position: fixed; left: 50%; top: 56%; transform: translateX(-50%); margin: 0; padding: 6px 12px; border-radius: 10px;
   background: rgba(29, 42, 68, 0.72); color: #fff; font: 700 12px system-ui, sans-serif; white-space: nowrap; max-width: calc(100vw - 24px); overflow: hidden; text-overflow: ellipsis; }
 
+/* Score (src/game/score-hud.ts): the pill top left (the guide card sits below the top row), pop-ups over incidents,
+   and the replay letterbox. Nothing here takes touches. */
+#score-hud { position: fixed; inset: 0; pointer-events: none; z-index: 2; }
+#score { position: fixed; top: max(16px, calc(var(--safe-top) + 12px)); left: max(16px, calc(var(--safe-left) + 12px)); min-height: 40px; max-width: calc(100vw - 180px);
+  display: flex; flex-direction: column; justify-content: center; padding: 2px 14px; border-radius: 14px; background: rgba(29, 42, 68, 0.88); color: #fff; }
+#score strong { font: 900 20px system-ui, sans-serif; font-variant-numeric: tabular-nums; line-height: 1.1; }
+#score .combo { position: relative; font: 900 13px system-ui, sans-serif; color: #ffd23f; padding-bottom: 4px; }
+#score .combo-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; border-radius: 2px; background: #ffd23f; transform-origin: left; }
+#score-hud .popup { position: fixed; display: flex; flex-direction: column; align-items: center; transform: translate(-50%, 0); white-space: nowrap; color: #fff;
+  text-shadow: 2px 0 0 #1d2a44, -2px 0 0 #1d2a44, 0 2px 0 #1d2a44, 0 -2px 0 #1d2a44, 1.5px 1.5px 0 #1d2a44, -1.5px -1.5px 0 #1d2a44, 1.5px -1.5px 0 #1d2a44, -1.5px 1.5px 0 #1d2a44, 0 4px 0 #1d2a44; }
+#score-hud .popup strong { font: 900 22px system-ui, sans-serif; color: #ffd23f; }
+#score-hud .popup span { font: 900 15px system-ui, sans-serif; }
+#score-hud .popup em { font: 900 13px system-ui, sans-serif; font-style: normal; color: #ff8a3d; }
+#score-hud .popup.big strong { font-size: 30px; }
+#replay { position: fixed; bottom: calc(9vh + 14px); left: 50%; transform: translateX(-50%); padding: 4px 14px; border-radius: 10px; background: #e63946; color: #fff; font: 900 16px system-ui, sans-serif; letter-spacing: 2px; z-index: 4; }
+#score-hud .letterbox { position: fixed; left: 0; right: 0; height: 9vh; background: rgba(0, 0, 0, 0.85); z-index: 1; }
+#score-hud .letterbox.top { top: 0; } #score-hud .letterbox.bottom { bottom: 0; }
+
 /* Settings panel (src/game/settings-menu.ts; reference: Frontline Forge S24). Top/right are set from the layout. */
 #settings-menu { position: fixed; width: min(240px, calc(100vw - 24px)); z-index: 5; padding: 10px; border-radius: 14px; background: rgba(29, 42, 68, 0.95); color: #fff; }
 #settings-menu .settings-main, #settings-menu .settings-confirm { display: flex; flex-direction: column; gap: 6px; }

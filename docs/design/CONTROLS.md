@@ -123,6 +123,21 @@ Portrait (one hand)                    Landscape (two hands)
   puddle in the aisle finds someone sooner or later.
 - Guide step 3 counts bins the player opens; step 4 counts anyone slipping.
 
+## Chaos score, combo and replay (S4)
+
+- **Score** (top left). Every incident scores (`data/scoring.json`): 와장창 (something breaks), 기절 (someone is
+  knocked out), 미끄덩 (someone slips), 짐칸 오픈, 쏟았다. A pop-up rises from where it happened with the points, what
+  it was and, for indirect damage, "간접 피해 ×n".
+- **Indirect damage.** What the player does directly is step 1 of a chain; what that sets off is step 2, and so on
+  (a thrown suitcase hits a backpack: step 2; the backpack knocks someone out; their flying body knocks over a cart:
+  step 3; a puddle the player spilled makes a slip step 2). Step 2 scores ×2, step 3 and deeper ×3.
+- **Combo.** Incidents less than `comboSeconds` (3 s) apart build a combo; the pill shows "n콤보 ×m" with a bar for the
+  time left. ×1, ×2 from 3, ×3 from 6, ×5 from 10. Each scoring blip sounds higher as the combo climbs.
+- **Slow-motion replay.** A chain reaching step 4 replays its last 1.2 s at half speed from a camera swinging along the
+  aisle, with a letterbox and "리플레이"; the game waits and presses are dropped meanwhile. At most one every
+  `cooldownSeconds`.
+- Guide step 5 completes on a 3 combo.
+
 ## Never stuck
 
 Everything held (stick, keys, look drag, waiting presses) is released when the finger lifts or the pointer is

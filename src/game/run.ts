@@ -1,6 +1,7 @@
 // The game: walk the economy cabin, switch 1st/3rd person, turn the phone (S0); grab, throw and hit loose and breakable
 // things (S1); passengers who get surprised, panic, run, get knocked out, fly as ragdolls and get up again (S2); the
-// rules engine, liquids and slipping, overhead bins and the situation button (S3).
+// rules engine, liquids and slipping, overhead bins and the situation button (S3); the chaos score, combo, indirect
+// damage, pop-ups, sound and the slow-motion replay of a long chain (S4).
 // Wires the pure sim (movement, camera, layout, input, interaction, passengers) and the physics world to PlayCanvas and
 // the DOM. The frame loop allocates nothing of its own (the physics engine returns small vectors when read).
 import { Application } from 'playcanvas';
@@ -23,6 +24,14 @@ import { rulesConfig } from '../data/rules';
 import { liquidsConfig } from '../data/liquids';
 import { binsConfig } from '../data/bins';
 import { buildFixturesView } from './fixtures-view';
+import { Score, type ScoreEvent, type Scored } from '../sim/scoring';
+import { ReplayBuffer, type Track } from '../sim/replay';
+import { scoringConfig } from '../data/scoring';
+import { installScoreHud } from './score-hud';
+import { installSfx } from './sfx';
+import { Vec3 as PcVec3 } from 'playcanvas';
+import type { Part } from '../sim/objects';
+import type { Face } from '../sim/npc';
 import { nextOption, nextQuality } from '../sim/quality';
 import { cabinConfig } from '../data/cabin';
 import { characterConfig as cc } from '../data/character';
@@ -54,6 +63,11 @@ const PASSENGER_SPIN = 0.5;
 const FLEE_MARGIN = 0.9, NPC_PUSH_RADIUS = 0.24;
 // A spill from the aisle lands this share of the way from the aisle centre to its edge (it runs along the aisle).
 const AISLE_SPILL_SHARE = 0.5;
+const FACES: readonly Face[] = ['calm', 'sleep', 'surprised', 'panic', 'out'];
+// Where a pop-up starts above an incident (m) and the event height when only x/z are known (m).
+const POPUP_LIFT = 0.5, EVENT_Y = 0.9;
+// The replay camera stays this far inside the cabin walls, floor and ceiling (m).
+const REPLAY_MARGIN = 0.2, REPLAY_NEAR = 0.9;
 const NOISE_OF_EVENT: NoiseKind[] = [];
 NOISE_OF_EVENT[EV_BREAK] = 'break'; NOISE_OF_EVENT[EV_KNOCKOUT] = 'knockOut'; NOISE_OF_EVENT[EV_LAND] = 'land';
 
@@ -64,6 +78,8 @@ export interface DebugSnapshot {
   objects: { count: number; held: number; target: number; targetType: string; broken: number; thrown: number; pieces: number };
   /** Situation button: its label ('' when nothing is near) and target kind; puddles on the floor, bins opened, slips. */
   situation: { label: string; kind: string; target: number }; puddles: number; binsOpened: number; slips: number;
+  /** Chaos score: total, running and best combo, deepest chain, incidents; whether a replay is playing and how many ran. */
+  score: { total: number; combo: number; bestCombo: number; deepest: number; incidents: number }; replaying: boolean; replays: number;
   npcs: { count: number; held: number; out: number; surprised: number; panic: number; thrown: number; knockouts: number; ragdolls: number };
 }
 
@@ -98,6 +114,11 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
   const aisleHalf = cabinConfig.aisleWidth / 2, doors = cabin.binDoors, doorT = new Float32Array(doors.length).fill(-1);
   const fixtures = buildFixturesView(app, doors, binsConfig, liquidsConfig.pool, liquidKinds.length ? liquidKinds : ['#6b3d1c']);
   let binsOpened = 0, slipCount = 0;
+  // Score (S4): incidents, pop-ups, sound; and the replay buffer of what was on screen (FR-10).
+  const score = new Score(scoringConfig), scored: Scored = { points: 0, combo: 0, comboMultiplier: 1, indirectMultiplier: 1, depth: 1 };
+  const scoreHud = installScoreHud(document, scoringConfig), sfx = installSfx(document), screenPt = new PcVec3(), worldPt = new PcVec3();
+  let slowMoReadyAt = 0, replays = 0, autoReplay = true;
+  const replay = { active: false, t: 0, end: 0, angle: 0, x: 0, y: 0, z: 0, pending: false };
   // Throw arcs and the hold point also stop at closed bin doors (rebuilt when one opens).
   let solids: readonly { box: Box }[] = [...cabin.solids, ...doors];
   const playerView = buildCharacter(app, scene.root, cc, cc.player, 'player', true);
@@ -112,6 +133,22 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
   const npcPos = new Float32Array(npcs.length * PART_COUNT * 3), npcRot = new Float32Array(npcs.length * PART_COUNT * 4);
   const snapPos = new Float32Array(npcPos.length), snapRot = new Float32Array(npcRot.length);
   for (const n of npcs) { posePassenger(n.id, 0); people.placeUpright(n.id, npcPos, npcRot); }
+  // Replay tracks: everything the views draw, recorded at a fixed rate; playback reads into twins of the same arrays.
+  const faceIdx = new Uint8Array(npcs.length), starOn = new Uint8Array(npcs.length);
+  const liveTracks: Track[] = [
+    { kind: 'vec', src: world.pos }, { kind: 'quat', src: world.rot }, { kind: 'byte', src: world.state },
+    { kind: 'vec', src: world.piecePos }, { kind: 'quat', src: world.pieceRot }, { kind: 'vec', src: world.pieceScale }, { kind: 'ref', src: world.piecePart },
+    { kind: 'vec', src: people.partPos }, { kind: 'quat', src: people.partRot }, { kind: 'vec', src: playerPos }, { kind: 'quat', src: playerRot },
+    { kind: 'byte', src: faceIdx }, { kind: 'byte', src: starOn }, { kind: 'vec', src: doorT },
+  ];
+  const replayBuf = new ReplayBuffer(scoringConfig.replay.seconds, scoringConfig.replay.sampleHz, liveTracks);
+  const twins = liveTracks.map((t) => (t.kind === 'byte' ? new Uint8Array(t.src.length) : t.kind === 'ref' ? new Array<unknown>(t.src.length).fill(null) : new Float32Array(t.src.length)));
+  const rFrame = {
+    pos: twins[0] as Float32Array, rot: twins[1] as Float32Array, state: twins[2] as Uint8Array,
+    piecePos: twins[3] as Float32Array, pieceRot: twins[4] as Float32Array, pieceScale: twins[5] as Float32Array, piecePart: twins[6] as (Part | null)[],
+  };
+  const rPartPos = twins[7] as Float32Array, rPartRot = twins[8] as Float32Array, rPlayerPos = twins[9] as Float32Array, rPlayerRot = twins[10] as Float32Array;
+  const rFace = twins[11] as Uint8Array, rStar = twins[12] as Uint8Array, rDoorT = twins[13] as Float32Array;
   let orientation = orientationOf(innerWidth, innerHeight);
   const first = initialView(prefs.view, orientation, cameraConfig);
   let mode: ViewMode = first.mode;
@@ -148,7 +185,7 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
   let walked = 0;
   // Guide step 2 counts thrown passengers (broadest signal: any throw of a passenger, however it flies).
   // Step 3 counts bins the player opened; step 4 counts anyone slipping (broadest signal: any slip, whoever spilled).
-  const guide = installTutorialCard(doc, tutorialConfig, { distanceWalked: () => walked, throws: () => people.thrown, binsOpened: () => binsOpened, slips: () => slipCount, bestCombo: () => 0 },
+  const guide = installTutorialCard(doc, tutorialConfig, { distanceWalked: () => walked, throws: () => people.thrown, binsOpened: () => binsOpened, slips: () => slipCount, bestCombo: () => score.bestCombo },
     tutorialSeen(store, channel) || opened.status === 'loaded' || opened.status === 'migrated', () => rememberTutorial(store, channel));
   const disposeSettings = installSettingsMenu(doc, {
     quality: () => prefs.quality, cycleQuality: () => { prefs.quality = nextQuality(prefs.quality); persist(); applyQuality(); },
@@ -187,6 +224,7 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
   let time = 0, target = -1, arcCount = 0, hitCooldown = 0, punchT = Infinity, throwT = Infinity, holding = false;
   app.on('update', (dt: number) => {
     frame++;
+    if (replay.active) { playReplay(dt); return; }
     if (takePress(input, 'view')) setMode(toggleView(mode));
     takeLook(input, drag);
     dragLook(look, drag.dx, drag.dy, inputConfig.look.touchDegPerPx, cameraConfig);
@@ -244,25 +282,89 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
     fixtures.update(doorT, puddles, ringAt(), time);
     hud.update(dt);
     guide.update(dt);
+    score.step(dt);
+    scoreHud.setScore(score.total); scoreHud.setCombo(score.combo, score.comboMultiplier(), score.comboLeft / scoringConfig.comboSeconds);
+    scoreHud.update(dt);
+    replayBuf.record(time);
+    if (replay.pending) startReplay();
   });
 
-  /** Carries out the rules of `trigger` on object i at (x, z): puddles, emptying. */
-  function onObject(trigger: string, i: number, x: number, z: number): number {
+  /** One incident scores (PRD 5): points × indirect × combo, a pop-up where it happened, a rising "뿅"; a chain deep
+   *  enough asks for the slow-motion replay. */
+  function incident(kind: ScoreEvent, depth: number, x: number, y: number, z: number): void {
+    score.add(kind, depth, scored);
+    const c = scoringConfig;
+    worldPt.set(x, y + POPUP_LIFT, z);
+    if (cam.camera) {
+      cam.camera.worldToScreen(worldPt, screenPt);
+      if (screenPt.z > 0) scoreHud.popup(screenPt.x, screenPt.y, scored.points, c.events[kind].label, scored.indirectMultiplier > 1 ? c.indirectLabel.replace('{n}', String(scored.indirectMultiplier)) : '', scored.depth >= c.slowMo.minDepth);
+    }
+    sfx.score(scored.combo);
+    if (autoReplay && scored.depth >= c.slowMo.minDepth && time >= slowMoReadyAt && !replay.active) { replay.pending = true; replay.x = x; replay.y = y; replay.z = z; }
+  }
+
+  /** Slow-motion replay (PRD 5): the last replaySeconds again at `speed`, from a 3rd-person camera orbiting the
+   *  incident; the game waits meanwhile. */
+  function startReplay(): void {
+    replay.pending = false;
+    if (replayBuf.size < 2) return;
+    const c = scoringConfig.slowMo;
+    replay.active = true; replay.end = replayBuf.newest; replay.t = Math.max(replayBuf.oldest, replay.end - c.replaySeconds);
+    replay.angle = look.yaw; slowMoReadyAt = time + c.cooldownSeconds; replays++;
+    scoreHud.setReplay(true);
+    scene.fpArms.enabled = false;
+    for (const p of playerView.parts) p.enabled = true;
+    fadeCharacter(playerView, 1);
+  }
+  function playReplay(dt: number): void {
+    const c = scoringConfig.slowMo;
+    replay.t += dt * c.speed;
+    if (replay.t >= replay.end) { replay.active = false; scoreHud.setReplay(false); return; }
+    replayBuf.read(replay.t, twins);
+    objectsView.update(rFrame, false, 0, 0, 0, arc, 0, time, pose);
+    for (const n of npcs) {
+      const v = npcViews[n.id];
+      v.setParts(rPartPos, rPartRot, n.id * PART_COUNT); v.setFace(FACES[rFace[n.id]]); v.updateStars(rStar[n.id] === 1, replay.t);
+    }
+    playerView.setParts(rPlayerPos, rPlayerRot, 0);
+    fixtures.update(rDoorT, puddles, null, replay.t);
+    replay.angle += c.orbitDegPerSecond * RAD * dt;
+    const m = REPLAY_MARGIN;
+    // The camera swings along the aisle (the cabin is too narrow to circle): x stays over the aisle.
+    const x = Math.max(-aisleHalf - m, Math.min(aisleHalf + m, replay.x + Math.sin(replay.angle) * c.distance));
+    const y = Math.max(m, Math.min(cabin.height - m, replay.y + c.height));
+    const z = Math.max(m, Math.min(cabin.length - m, replay.z + Math.cos(replay.angle) * c.distance));
+    cam.setLocalPosition(x, y, z); cam.lookAt(replay.x, replay.y, replay.z);
+    // Heads right at the camera turn see-through.
+    for (const n of npcs) {
+      const k = (n.id * PART_COUNT + 1) * 3, near = Math.hypot(rPartPos[k] - x, rPartPos[k + 1] - y, rPartPos[k + 2] - z) < REPLAY_NEAR;
+      const a = near ? cameraConfig.thirdPerson.fadeOpacity : 1;
+      if (a !== npcAlpha[n.id]) { npcAlpha[n.id] = a; fadeCharacter(npcViews[n.id], a); }
+    }
+    // Presses during the replay are dropped (nothing fires afterwards by surprise).
+    takePress(input, 'grab'); takePress(input, 'hit'); takePress(input, 'situation'); takePress(input, 'jump'); takePress(input, 'view');
+    scoreHud.update(dt); hud.update(dt);
+  }
+
+  /** Carries out the rules of `trigger` on object i at (x, z): puddles (a slip in one happens at chain `depth`),
+   *  emptying. */
+  function onObject(trigger: string, i: number, x: number, z: number, depth: number): number {
     return rules.apply(trigger, tagsOf(i), (r: Rule) => {
       for (const e of r.effects) {
-        if (e === 'puddle' && full[i]) puddles.add(clampX(x), clampZ(z), placed[i].type.liquid!.amount, liquidKinds.indexOf(placed[i].type.liquid!.color));
+        if (e === 'puddle' && full[i]) puddles.add(clampX(x), clampZ(z), placed[i].type.liquid!.amount, liquidKinds.indexOf(placed[i].type.liquid!.color), depth);
         else if (e === 'empty') { full[i] = 0; objectsView.setContents(i, false); }
       }
       if (r.noise) noise.add(r.noise, x, z);
     });
   }
   /** Carries out the rules of `trigger` on passenger i (knocked out flying at v, tumbling at w). True when any applied. */
-  function onPerson(trigger: string, i: number, v: { x: number; y: number; z: number }, w: { x: number; y: number; z: number } | null): boolean {
+  /** chain: what the flying passenger knocks over happens at this depth. */
+  function onPerson(trigger: string, i: number, v: { x: number; y: number; z: number }, w: { x: number; y: number; z: number } | null, chain: number): boolean {
     const n = npcs[i];
     return rules.apply(trigger, n.type.tags, (r: Rule) => {
       for (const e of r.effects) {
         if (e !== 'knockOut') continue;
-        people.knockOut(i, v, launch);
+        people.knockOut(i, v, launch, chain);
         if (w) people.spin(i, w);
         if (n.state !== 'out') knockOut(n);
       }
@@ -274,8 +376,8 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
     const d = doors[k];
     return rules.apply(trigger, binsConfig.tags, (r: Rule) => {
       for (const e of r.effects) {
-        if (e === 'open' && world.openDoor(k)) { doorT[k] = 0; binsOpened++; solids = [...cabin.solids, ...doors.filter((x) => !world.doorOpen[x.id])]; }
-        else if (e === 'dropContents') world.tipOut(k, binsConfig.outSpeed, binsConfig.outUp, launch);
+        if (e === 'open' && world.openDoor(k)) { doorT[k] = 0; binsOpened++; incident('binOpen', 1, d.x, (d.y0 + d.y1) / 2, (d.z0 + d.z1) / 2); solids = [...cabin.solids, ...doors.filter((x) => !world.doorOpen[x.id])]; }
+        else if (e === 'dropContents') world.tipOut(k, binsConfig.outSpeed, binsConfig.outUp, launch, 2);
       }
       if (r.noise) noise.add(r.noise, d.x, (d.z0 + d.z1) / 2);
     });
@@ -324,9 +426,9 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
       let fx = held ? body.x - Math.sin(facing) * liquidsConfig.spillReach : world.pos[pick * 3];
       const fz = held ? body.z - Math.cos(facing) * liquidsConfig.spillReach : world.pos[pick * 3 + 2];
       if (Math.abs(body.x) <= aisleHalf) fx = Math.max(-aisleHalf, Math.min(aisleHalf, fx)) * AISLE_SPILL_SHARE;
-      onObject(verb, pick, fx, fz);
+      if (onObject(verb, pick, fx, fz, 2) > 0 && verb === 'spill') incident('spill', 1, fx, EVENT_Y, fz);
     } else if (pick < npcBase) onBin(verb, pick - doorBase);
-    else onPerson(verb, pick - npcBase, punchKnock(facing, npcsConfig.knockout, vel), null);
+    else onPerson(verb, pick - npcBase, punchKnock(facing, npcsConfig.knockout, vel), null, 2);
   }
 
   /** Where the situation highlight goes: around the held or aimed thing, or on the bin door. */
@@ -369,8 +471,10 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
   function passengers(dt: number): void {
     for (let e = 0; e < world.eventCount; e++) {
       const i = world.eventAt(e), kind = world.eventKind[i], o = world.eventObj[i];
-      noise.add(NOISE_OF_EVENT[kind], world.eventX[i], world.eventZ[i]);
-      if (kind === EV_BREAK && o >= 0) onObject('break', o, world.eventX[i], world.eventZ[i]);
+      const ex = world.eventX[i], ez = world.eventZ[i], depth = world.eventDepth[i];
+      noise.add(NOISE_OF_EVENT[kind], ex, ez);
+      if (kind === EV_BREAK && o >= 0) { incident('break', depth, ex, world.pos[o * 3 + 1], ez); sfx.crash(); onObject('break', o, ex, ez, depth + 1); }
+      else if (kind === EV_KNOCKOUT) incident('knockOut', depth, ex, EVENT_Y, ez);
     }
     world.clearEvents();
     noise.step(dt);
@@ -389,12 +493,14 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
       if (!n.seated && (n.state === 'calm' || n.state === 'panic') && people.held !== i && slips(puddles, n.x, n.z, speed, slipGrace[i], liquidsConfig)) {
         posePassenger(i, time); people.setPose(i, npcPos, npcRot);
         slipVelocity(n.yaw, speed, liquidsConfig, vel); slipSpin(n.yaw, liquidsConfig, spinV);
-        if (onPerson('slip', i, vel, spinV)) slipCount++;
+        const depth = puddles.depth[puddles.at(n.x, n.z)];
+        if (onPerson('slip', i, vel, spinV, depth + 1)) { slipCount++; incident('slip', depth, n.x, EVENT_Y, n.z); }
       }
       if (n.state !== 'out') { posePassenger(i, time); people.setPose(i, npcPos, npcRot); }
       const v = npcViews[i];
-      v.setFace(faceOf(n));
-      v.updateStars(n.state === 'out' || n.state === 'up', time);
+      const face = faceOf(n), stars = n.state === 'out' || n.state === 'up';
+      v.setFace(face); faceIdx[i] = FACES.indexOf(face);
+      v.updateStars(stars, time); starOn[i] = stars ? 1 : 0;
     }
   }
 
@@ -502,7 +608,8 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
         world.hit(t, hitImpulse(reachYaw, ic, impulse), hitDeltaV(ic, m), hitImpulseScale(ic, m), launch);
         noise.add('hit', targetPos[t * 3], targetPos[t * 3 + 2]);
       } else if (t >= 0) {
-        onPerson('hit', t - world.count, punchKnock(reachYaw, npcsConfig.knockout, vel), null);
+        const j = t - world.count, wasOut = people.out[j] === 1;
+        if (onPerson('hit', j, punchKnock(reachYaw, npcsConfig.knockout, vel), null, 2) && !wasOut) incident('knockOut', 1, targetPos[t * 3], targetPos[t * 3 + 1], targetPos[t * 3 + 2]);
       }
     }
     const carrying = people.held >= 0;
@@ -523,7 +630,7 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
     if (holding !== world.holding()) { holding = world.holding(); hud.setHolding(holding); }
   }
 
-  (window as unknown as { __fp: { snapshot(): DebugSnapshot; object(i: number): unknown; npc(i: number): unknown; parts(i: number): number[]; place(x: number, z: number, yawDeg: number): void; puddle(i: number): unknown } }).__fp = {
+  (window as unknown as { __fp: { snapshot(): DebugSnapshot; object(i: number): unknown; npc(i: number): unknown; parts(i: number): number[]; place(x: number, z: number, yawDeg: number): void; puddle(i: number): unknown; replayNow(): void; autoReplay(on: boolean): void } }).__fp = {
     snapshot: () => ({
       frame, mode, orientation, x: body.x, y: body.y, z: body.z, yawDeg: look.yaw * DEG, cameraDistance: pose.distance, pulled: pose.pulled,
       camera: { x: pose.x, y: pose.y, z: pose.z }, cabin: { halfWidth: cabin.halfWidth, length: cabin.length, height: cabin.height },
@@ -531,6 +638,7 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
       objects: { count: world.count, held: world.held, target, targetType: target < 0 ? '' : target < world.count ? world.types[target].id : 'passenger', broken: world.broken, thrown: world.thrown, pieces: world.activePieces() },
       situation: { label: sitText, kind: sitTarget < 0 ? '' : sitTarget < doorBase ? placed[sitTarget].type.id : sitTarget < npcBase ? 'bin' : 'passenger', target: sitTarget },
       puddles: puddles.active.reduce((a, x) => a + x, 0), binsOpened, slips: slipCount,
+      score: { total: score.total, combo: score.combo, bestCombo: score.bestCombo, deepest: score.deepest, incidents: score.incidents }, replaying: replay.active, replays,
       npcs: {
         count: npcs.length, held: people.held, out: npcs.filter((n) => n.state === 'out').length, surprised: npcs.filter((n) => n.state === 'surprised').length,
         panic: npcs.filter((n) => n.state === 'panic').length, thrown: people.thrown, knockouts: npcs.reduce((a, n) => a + n.knockouts, 0), ragdolls: people.activeRagdolls(),
@@ -540,8 +648,12 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
     /** Checks only: put the player somewhere (aisle, facing yawDeg). */
     place: (x: number, z: number, yawDeg: number) => { body.x = x; body.z = z; body.heading = look.yaw = yawDeg / DEG; },
     parts: (i: number) => Array.from(i < 0 ? playerPos : people.partPos.subarray(i * PART_COUNT * 3, (i + 1) * PART_COUNT * 3), (v) => +v.toFixed(2)),
+    /** Checks only: play the slow-motion replay now, around the player. */
+    /** Checks only: switch the automatic slow-motion replay off (sections that test other things). */
+    autoReplay: (on: boolean) => { autoReplay = on; },
+    replayNow: () => { replay.pending = true; replay.x = body.x; replay.y = body.y + EVENT_Y; replay.z = body.z; },
     puddle: (i: number) => ({ x: puddles.x[i], z: puddles.z[i], r: puddles.radius(i), active: puddles.active[i] }),
     npc: (i: number) => { const n = npcs[i]; people.torso(i, tmp); return { type: n.type.id, state: n.state, seated: n.seated, strolling: n.strolling, strollT: +n.strollT.toFixed(1), out: people.out[i], x: tmp.x, y: tmp.y, z: tmp.z }; },
   };
-  app.once('destroy', () => { world.dispose(); disposeInput(); disposeSettings(); hud.dispose(); guide.dispose(); removeEventListener('resize', relayout); });
+  app.once('destroy', () => { world.dispose(); scoreHud.dispose(); sfx.dispose(); disposeInput(); disposeSettings(); hud.dispose(); guide.dispose(); removeEventListener('resize', relayout); });
 }

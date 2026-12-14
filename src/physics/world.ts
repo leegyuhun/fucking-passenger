@@ -32,6 +32,8 @@ export interface PlayerShape { radius: number; height: number }
  *  a ragdoll. Kept in a small ring; when it is full the oldest is overwritten (noise is approximate). */
 export { EV_BREAK, EV_KNOCKOUT, EV_LAND } from './groups';
 const EVENT_RING = 32;
+/** Chain depths stop counting here (they fit a byte). */
+const MAX_CHAIN = 250;
 
 
 /** Passengers in the world: their bodies plus the knock-out rules. */
@@ -75,6 +77,8 @@ export class PhysicsWorld {
   private readonly ignorePlayer: Float32Array;
   /** Seconds left in which each object counts as launched (thrown, punched, or hit by something launched). */
   readonly launched: Float32Array;
+  /** Chain depth each launched object passes on (1: the player threw or hit it; +1 per thing in between). */
+  readonly chain: Uint8Array;
   private readonly player: RAPIER.RigidBody;
   private readonly playerHalf: number;
   private readonly pieceBodies: RAPIER.RigidBody[] = [];
@@ -101,6 +105,8 @@ export class PhysicsWorld {
   readonly eventKind = new Uint8Array(EVENT_RING); readonly eventX = new Float32Array(EVENT_RING); readonly eventZ = new Float32Array(EVENT_RING);
   /** The object an event is about (a break: the broken object), else -1. */
   readonly eventObj = new Int16Array(EVENT_RING);
+  /** Chain depth of an event (1: the player's own doing). */
+  readonly eventDepth = new Uint8Array(EVENT_RING);
   /** Overhead-bin doors (cabin.binDoors order): closed doors are static walls; open ones are gone. */
   private readonly doorColliders: RAPIER.Collider[] = [];
   readonly doorOpen: Uint8Array;
@@ -130,7 +136,7 @@ export class PhysicsWorld {
     this.types = objects.map((o) => o.type);
     this.pos = new Float32Array(this.count * 3); this.rot = new Float32Array(this.count * 4); this.state = new Uint8Array(this.count);
     this.prevVel = new Float32Array(this.count * 3); this.grace = new Float32Array(this.count).fill(cfg.breakGraceSeconds);
-    this.ignorePlayer = new Float32Array(this.count); this.launched = new Float32Array(this.count);
+    this.ignorePlayer = new Float32Array(this.count); this.launched = new Float32Array(this.count); this.chain = new Uint8Array(this.count).fill(1);
     for (const o of objects) {
       quatFromYaw(o.yaw, this.q);
       const desc = o.type.loose ? RAPIER.RigidBodyDesc.dynamic() : RAPIER.RigidBodyDesc.fixed();
@@ -173,7 +179,7 @@ export class PhysicsWorld {
   }
   /** Every resting thing inside bin k tips out toward the aisle at outSpeed (plus up), counting as launched for `launch`
    *  seconds. Returns how many. */
-  tipOut(k: number, outSpeed: number, up: number, launch: number): number {
+  tipOut(k: number, outSpeed: number, up: number, launch: number, chain = 1): number {
     const d = this.cabin.binDoors[k];
     let n = 0;
     for (let i = 0; i < this.count; i++) {
@@ -181,16 +187,16 @@ export class PhysicsWorld {
       this.v.x = -d.side * outSpeed; this.v.y = up; this.v.z = 0;
       this.bodies[i].setLinvel(this.v, true);
       this.prevVel[i * 3] = this.v.x; this.prevVel[i * 3 + 1] = this.v.y; this.prevVel[i * 3 + 2] = 0;
-      this.launched[i] = Math.max(this.launched[i], launch);
+      this.launched[i] = Math.max(this.launched[i], launch); this.chain[i] = chain;
       n++;
     }
     return n;
   }
 
   /** Records a noise event. */
-  emit(kind: number, x: number, z: number, object = -1): void {
+  emit(kind: number, x: number, z: number, object = -1, depth = 1): void {
     const i = (this.eventHead + this.eventCount) % EVENT_RING;
-    this.eventKind[i] = kind; this.eventX[i] = x; this.eventZ[i] = z; this.eventObj[i] = object;
+    this.eventKind[i] = kind; this.eventX[i] = x; this.eventZ[i] = z; this.eventObj[i] = object; this.eventDepth[i] = depth;
     if (this.eventCount < EVENT_RING) this.eventCount++; else this.eventHead = (this.eventHead + 1) % EVENT_RING;
   }
   /** Index into the event arrays of the n-th unread event (0 = oldest). */
@@ -224,7 +230,7 @@ export class PhysicsWorld {
   setHold(x: number, y: number, z: number, yaw: number): void { this.hold.x = x; this.hold.y = y; this.hold.z = z; this.hold.yaw = yaw; }
 
   /** Throws the held object with velocity v and a forward tumble. Returns its index, or -1 when nothing is held. */
-  throwHeld(v: Vec3, spin: number, ignorePlayerSeconds: number, launch = 0): number {
+  throwHeld(v: Vec3, spin: number, ignorePlayerSeconds: number, launch = 0, chain = 1): number {
     const i = this.held;
     if (i < 0) return -1;
     const b = this.bodies[i];
@@ -236,7 +242,7 @@ export class PhysicsWorld {
     b.setAngvel({ x: -v.z / h * spin, y: 0, z: v.x / h * spin }, true);
     this.prevVel[i * 3] = v.x; this.prevVel[i * 3 + 1] = v.y; this.prevVel[i * 3 + 2] = v.z;
     this.grace[i] = this.cfg.breakGraceSeconds;
-    this.ignorePlayer[i] = ignorePlayerSeconds; this.launched[i] = launch;
+    this.ignorePlayer[i] = ignorePlayerSeconds; this.launched[i] = launch; this.chain[i] = chain;
     this.colliders[i].setCollisionGroups(OBJECT_NO_PLAYER);
     this.state[i] = RESTING; this.held = -1; this.thrown++;
     return i;
@@ -244,8 +250,9 @@ export class PhysicsWorld {
 
   /** Punch: breaks object i when `deltaV` (the change of velocity the punch gives it) reaches its break speed,
    *  otherwise pushes it with `impulse` scaled by `scale`. Returns true when it broke. */
-  hit(i: number, impulse: Vec3, deltaV: number, scale: number, launch = 0): boolean {
+  hit(i: number, impulse: Vec3, deltaV: number, scale: number, launch = 0, chain = 1): boolean {
     if (this.state[i] !== RESTING) return false;
+    if (launch > 0) this.chain[i] = chain;
     this.launched[i] = Math.max(this.launched[i], launch);
     const t = this.types[i], b = this.bodies[i];
     if (t.break && breaks(deltaV, t.break.speed)) {
@@ -297,11 +304,19 @@ export class PhysicsWorld {
     if (kind === OWNER_PART) return this.people!.launched[Math.floor(idx / PART_COUNT)];
     return 0;
   }
-  /** A launched thing that hits a loose object launches it too (a chain of hits can reach a passenger). */
+  /** Chain depth `code` (an object or a ragdoll part) passes on. */
+  private chainOf(code: number): number {
+    const kind = ownerKind(code), idx = ownerIndex(code);
+    if (kind === OWNER_OBJECT) return this.chain[idx];
+    if (kind === OWNER_PART) return this.people!.chain[Math.floor(idx / PART_COUNT)];
+    return 1;
+  }
+  /** A launched thing that hits a loose object launches it too, one step further down the chain (a chain of hits can
+   *  reach a passenger). */
   private spread(from: number, to: number): void {
     if (ownerKind(to) !== OWNER_OBJECT) return;
     const left = this.launchLeft(from), i = ownerIndex(to);
-    if (left > this.launched[i] && this.state[i] === RESTING) this.launched[i] = left;
+    if (left > this.launched[i] && this.state[i] === RESTING) { this.launched[i] = left; this.chain[i] = Math.min(MAX_CHAIN, this.chainOf(from) + 1); }
   }
 
   private uprightHit(j: number, other: number): void {
@@ -321,9 +336,10 @@ export class PhysicsWorld {
     people.uprightVelocity(j, this.w);
     vx -= this.w.x; vy -= this.w.y; vz -= this.w.z;
     if (!impactKnocksOut(Math.hypot(vx, vy, vz), mass, k)) return;
-    people.knockOut(j, impactKnock(vx, vy, vz, k, this.v), k.launchSeconds);
+    const depth = this.chainOf(other);
+    people.knockOut(j, impactKnock(vx, vy, vz, k, this.v), k.launchSeconds, Math.min(MAX_CHAIN, depth + 1));
     people.torso(j, this.w);
-    this.emit(EV_KNOCKOUT, this.w.x, this.w.z);
+    this.emit(EV_KNOCKOUT, this.w.x, this.w.z, -1, depth);
   }
 
   private afterStep(): void {
@@ -371,7 +387,7 @@ export class PhysicsWorld {
     b.setEnabled(false);
     this.colliders[i].setCollisionGroups(NO_GROUPS);
     this.state[i] = BROKEN; this.broken++;
-    this.emit(EV_BREAK, p.x, p.z, i);
+    this.emit(EV_BREAK, p.x, p.z, i, this.launched[i] > 0 ? this.chain[i] : 1);
     const pieceMass = t.mass / brk.pieces.length;
     for (const part of brk.pieces) {
       const s = pieceSlot(this.pieceActive, this.pieceAge, this.debrisMax);

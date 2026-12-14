@@ -16,11 +16,12 @@ import { validateTutorial } from '../../src/data/tutorial';
 import { validateRules } from '../../src/data/rules';
 import { validateLiquids } from '../../src/data/liquids';
 import { validateBins } from '../../src/data/bins';
+import { validateScoring } from '../../src/data/scoring';
 
 const VALIDATORS: Record<string, (v: unknown) => unknown> = {
   cabin: validateCabin, camera: validateCamera, character: validateCharacter, npcs: validateNpcs, controls: validateControls, input: validateInput, interaction: validateInteraction, movement: validateMovement,
   objects: validateObjects, physics: validatePhysics, quality: validateQuality, tags: validateTags, tutorial: validateTutorial,
-  rules: validateRules, liquids: validateLiquids, bins: validateBins,
+  rules: validateRules, liquids: validateLiquids, bins: validateBins, scoring: validateScoring,
 };
 const RAW = import.meta.glob('../../data/*.json', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;
 const TABLES = Object.fromEntries(Object.entries(RAW).map(([path, text]) => [path.slice(path.lastIndexOf('/') + 1, -5), text]));
@@ -104,5 +105,17 @@ describe('data tables', () => {
     expect(() => validateObjects(o2)).toThrow(/contentsPart/);
     const n = read('npcs'); n.types.ordinary.tags = ['ghost'];
     expect(() => validateNpcs(n)).toThrow(/unknown tag/);
+  });
+  it('scoring keeps its rules', () => {
+    const a = read('scoring'); a.comboLevels[2].at = 2;
+    expect(() => validateScoring(a)).toThrow(/rising/);
+    const b = read('scoring'); b.comboLevels[0].at = 2;
+    expect(() => validateScoring(b)).toThrow(/starts at 1/);
+    const c = read('scoring'); c.slowMo.replaySeconds = 10;
+    expect(() => validateScoring(c)).toThrow(/replay buffer/);
+    const d = read('scoring'); delete d.events.slip;
+    expect(() => validateScoring(d)).toThrow(/slip/);
+    const e = read('scoring'); e.indirectLabel = '간접';
+    expect(() => validateScoring(e)).toThrow(/\{n\}/);
   });
 });

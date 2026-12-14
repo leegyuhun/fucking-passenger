@@ -22,22 +22,24 @@ export class Puddles {
   readonly kind: Uint16Array;
   /** Bumped when a slot is given a new puddle (the view recolours it). */
   readonly version: Uint32Array;
+  /** Chain depth of a slip in this puddle (a spill by the player: 2 — spilling was step 1). */
+  readonly depth: Uint8Array;
   /** Total puddles made (checks, score later). */
   made = 0;
   constructor(private readonly cfg: LiquidConfig) {
     const n = cfg.pool;
     this.x = new Float32Array(n); this.z = new Float32Array(n); this.age = new Float32Array(n); this.size = new Float32Array(n);
-    this.active = new Uint8Array(n); this.kind = new Uint16Array(n); this.version = new Uint32Array(n);
+    this.active = new Uint8Array(n); this.kind = new Uint16Array(n); this.version = new Uint32Array(n); this.depth = new Uint8Array(n);
   }
   /** A new puddle at (x, z), `amount` = 1 for a full coffee pot. Returns its slot. */
-  add(x: number, z: number, amount: number, kind = 0): number {
+  add(x: number, z: number, amount: number, kind = 0, depth = 2): number {
     let slot = -1, oldest = 0;
     for (let i = 0; i < this.active.length; i++) {
       if (!this.active[i]) { slot = i; break; }
       if (this.age[i] > this.age[oldest]) oldest = i;
     }
     if (slot < 0) slot = oldest;
-    this.x[slot] = x; this.z[slot] = z; this.age[slot] = 0; this.size[slot] = amount; this.active[slot] = 1; this.kind[slot] = kind;
+    this.x[slot] = x; this.z[slot] = z; this.age[slot] = 0; this.size[slot] = amount; this.active[slot] = 1; this.kind[slot] = kind; this.depth[slot] = depth;
     this.version[slot]++; this.made++;
     return slot;
   }
@@ -56,13 +58,16 @@ export class Puddles {
     return full * grow * (left < c.drySeconds ? left / c.drySeconds : 1);
   }
   /** True when (x, z) is on a puddle. */
-  slipperyAt(x: number, z: number): boolean {
+  slipperyAt(x: number, z: number): boolean { return this.at(x, z) >= 0; }
+  /** Slot of a puddle under (x, z) (the deepest chain when several), or -1. */
+  at(x: number, z: number): number {
+    let best = -1;
     for (let i = 0; i < this.active.length; i++) {
       if (!this.active[i]) continue;
       const r = this.radius(i), dx = x - this.x[i], dz = z - this.z[i];
-      if (dx * dx + dz * dz < r * r) return true;
+      if (dx * dx + dz * dz < r * r && (best < 0 || this.depth[i] > this.depth[best])) best = i;
     }
-    return false;
+    return best;
   }
 }
 

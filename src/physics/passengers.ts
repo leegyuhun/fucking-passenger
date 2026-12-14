@@ -33,6 +33,8 @@ export class Passengers {
   readonly prevVel: Float32Array;
   /** Seconds left in which this ragdoll counts as launched (it can knock others out). */
   readonly launched: Float32Array;
+  /** Chain depth a launched ragdoll passes on: what it knocks over happens at this depth (scoring, PRD 5). */
+  readonly chain: Uint8Array;
   /** Ragdoll part collider handle → passenger index (parts of one passenger never touch each other). */
   private readonly partOf = new Map<number, number>();
   /** Contact filter for the world step: no contacts between parts of the same passenger (the joints hold them). */
@@ -63,7 +65,7 @@ export class Passengers {
     this.partPos = new Float32Array(n * PART_COUNT * 3); this.partRot = new Float32Array(n * PART_COUNT * 4);
     for (let k = 3; k < this.partRot.length; k += 4) this.partRot[k] = 1;
     this.out = new Uint8Array(n); this.torsoSpeed = new Float32Array(n); this.prevVel = new Float32Array(n * PART_COUNT * 3);
-    this.frozen = new Uint8Array(n); this.order = new Float64Array(n); this.ignorePlayer = new Float32Array(n); this.launched = new Float32Array(n);
+    this.frozen = new Uint8Array(n); this.order = new Float64Array(n); this.ignorePlayer = new Float32Array(n); this.launched = new Float32Array(n); this.chain = new Uint8Array(n).fill(1);
     this.ragdollMax = s.ragdollMax;
     const size = { x: 0, y: 0, z: 0 }, js = joints(c), h = c.torso.height / 2;
     for (let i = 0; i < n; i++) {
@@ -121,7 +123,8 @@ export class Passengers {
 
   /** Knock-out: the ragdoll takes over from the last pose with velocity v (all parts). Already out: v is added. The
    *  body counts as launched for `launch` seconds. */
-  knockOut(i: number, v: Vec3, launch = 0): void {
+  knockOut(i: number, v: Vec3, launch = 0, chain = 1): void {
+    if (launch > 0) this.chain[i] = chain;
     this.launched[i] = Math.max(this.launched[i], launch);
     if (this.out[i]) { this.push(i, v); return; }
     this.out[i] = 1; this.order[i] = this.orderNext++; this.frozen[i] = 0;
@@ -176,7 +179,7 @@ export class Passengers {
   setHold(x: number, y: number, z: number, yaw: number): void { this.hold.x = x; this.hold.y = y; this.hold.z = z; this.hold.yaw = yaw; }
 
   /** Throws the held passenger with velocity v and a tumble. Returns their index, or -1. */
-  throwHeld(v: Vec3, spin: number, ignorePlayerSeconds: number, launch: number): number {
+  throwHeld(v: Vec3, spin: number, ignorePlayerSeconds: number, launch: number, chain = 1): number {
     const i = this.held;
     if (i < 0) return -1;
     const b = i * PART_COUNT, torso = this.bodies[b + TORSO];
@@ -190,7 +193,7 @@ export class Passengers {
       this.prevVel[k] = v.x; this.prevVel[k + 1] = v.y; this.prevVel[k + 2] = v.z;
     }
     torso.setAngvel({ x: -v.z / h * spin, y: 0, z: v.x / h * spin }, true);
-    this.ignorePlayer[i] = ignorePlayerSeconds; this.launched[i] = launch;
+    this.ignorePlayer[i] = ignorePlayerSeconds; this.launched[i] = launch; this.chain[i] = chain;
     this.held = -1; this.thrown++;
     this.order[i] = this.orderNext++;
     return i;

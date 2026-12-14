@@ -134,6 +134,12 @@ describe('passenger bodies', () => {
     for (let t = 0; t < 1; t += 1 / 60) { w.advance(1 / 60); backpackLaunched = Math.max(backpackLaunched, w.launched[1]); }
     expect(backpackLaunched).toBeGreaterThan(0);   // the suitcase passed its launch on to the backpack
     expect(w.people!.out[0]).toBe(1);
+    // Scoring depth: the thrown suitcase is step 1 (it hits directly at depth 1, or through the backpack at depth 2);
+    // the knocked-out passenger passes on one deeper, and things their ragdoll then bumps one deeper again.
+    const ev = Array.from({ length: w.eventCount }, (_, e) => w.eventAt(e)).find((j) => w.eventKind[j] === EV_KNOCKOUT)!;
+    expect([1, 2]).toContain(w.eventDepth[ev]);
+    expect(w.people!.chain[0]).toBe(w.eventDepth[ev] + 1);
+    expect(w.chain[1]).toBeGreaterThanOrEqual(2);
     w.dispose();
   });
   it('recovery turns the ragdoll off and the upright body back on where the game puts it', () => {

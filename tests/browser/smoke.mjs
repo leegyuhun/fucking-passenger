@@ -1,13 +1,13 @@
 // Browser smoke check of the built game (npm run test:browser builds first). Headless Chromium with SwiftShader and
 // emulated touch: it is a functional check, not device or performance evidence. Screenshots go to
-// docs/sprints/sprint-003/evidence/ (git-ignored).
+// docs/sprints/sprint-004/evidence/ (git-ignored).
 import { chromium } from '@playwright/test';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { preview } from 'vite';
 
-const evidence = resolve(process.env.FP_EVIDENCE || 'docs/sprints/sprint-003/evidence');
+const evidence = resolve(process.env.FP_EVIDENCE || 'docs/sprints/sprint-004/evidence');
 await mkdir(evidence, { recursive: true });
 const server = await preview({ preview: { port: 0, host: '127.0.0.1' }, logLevel: 'silent' });
 const url = server.resolvedUrls.local[0];
@@ -69,9 +69,10 @@ try {
     await page.screenshot({ path: `${evidence}/portrait-3p-looked.png` });
     // Turn the camera toward the seats: they fade when they hide the player.
     await touchDrag(page, [200, 250], [200 + 360, 250], 100, 3);
-    await sleep(300); s = await snap();
+    await page.waitForFunction(() => { const q = window.__fp.snapshot(); return q.faded > 0 || q.pulled; }, null, { timeout: 5000 }).catch(() => {});
+    s = await snap();
     await page.screenshot({ path: `${evidence}/portrait-3p-side.png` });
-    check(s.faded > 0 || s.pulled, 'camera turned across the seats: pulled in or seats see-through', `faded ${s.faded}, pulled ${s.pulled}`);
+    check(s.faded > 0 || s.pulled, 'camera turned across the seats: pulled in or seats see-through', `faded ${s.faded}, pulled ${s.pulled}, player ${s.x.toFixed(2)},${s.z.toFixed(2)} yaw ${s.yawDeg.toFixed(0)} camera ${JSON.stringify(s.camera)} score ${s.score.total}`);
     await tapButton(page, 'view'); await waitMode(page, 'first');
     s = await snap();
     check(s.mode === 'first', 'view button: 3rd → 1st person at once', s.mode);
@@ -190,12 +191,16 @@ try {
     const { ctx, page, snap } = await open({ width: 390, height: 844 }, true);
     await sleep(800);
     const sit = async () => { await tapButton(page, 'situation'); await sleep(300); };
+    await page.evaluate(() => window.__fp.autoReplay(false));   // S4's replay would pause these checks
     // Row 5: stand in the aisle facing the right-hand bin.
     await page.evaluate(() => window.__fp.place(0, 6.3, -60)); await sleep(400);
     let s = await snap();
     check(s.situation.label === '짐칸 열기' && await page.locator('#btn-situation').evaluate((b) => b.classList.contains('ready')), 'next to a bin the situation button reads 짐칸 열기 and glows', s.situation.label);
     await page.screenshot({ path: `${evidence}/s3-bin-ready.png` });
     await sit(); await sleep(1200);
+    // A long chain plays the slow-motion replay (S4); the game waits meanwhile.
+    await page.waitForFunction(() => !window.__fp.snapshot().replaying, null, { timeout: 20000 }).catch(() => {});
+    await sleep(600);
     s = await snap();
     check(s.binsOpened === 1 && s.npcs.knockouts >= 1, 'the button opens the bin; the luggage tips out onto the passenger below', `opened ${s.binsOpened}, knock-outs ${s.npcs.knockouts}`);
     await page.screenshot({ path: `${evidence}/s3-bin-open.png` });
@@ -211,11 +216,37 @@ try {
     // Panic at the front: passengers run to the rear along the aisle, through the puddle.
     await page.evaluate(() => window.__fp.place(0, 2.6, 90)); await sleep(300);
     for (let k = 0; k < 3; k++) { await tapButton(page, 'hit'); await sleep(450); }
-    const slipped = await page.waitForFunction(() => window.__fp.snapshot().slips > 0, null, { timeout: 20000 }).then(() => true, () => false);
+    const slipped = await page.waitForFunction(() => window.__fp.snapshot().slips > 0, null, { timeout: 30000 }).then(() => true, () => false);
     s = await snap();
     check(slipped, 'a passenger running through the puddle slips and is knocked out (the first chain: coffee → slip)', `slips ${s.slips}, knock-outs ${s.npcs.knockouts}`);
     await page.evaluate(() => window.__fp.place(0, 9.6, 0)); await sleep(300);
     await page.screenshot({ path: `${evidence}/s3-slip.png` });
+    await ctx.close();
+  }
+  // ── S4: chaos score, combo, pop-ups, slow-motion replay (portrait, fresh profile) ──
+  {
+    const { ctx, page, snap } = await open({ width: 390, height: 844 }, true);
+    await sleep(800);
+    let s = await snap();
+    check(s.score.total === 0 && await page.locator('#score strong').textContent() === '0', 'a fresh round starts at score 0, shown top left');
+    // Open the row 5 bin over a passenger, then punch the passenger beside: several incidents inside the combo window.
+    await page.evaluate(() => window.__fp.place(0, 6.3, -60)); await sleep(400);
+    await tapButton(page, 'situation');
+    await page.waitForFunction(() => window.__fp.snapshot().score.incidents >= 2, null, { timeout: 8000 }).catch(() => {});
+    const pops = await page.locator('#score-hud .popup:not([hidden])').count();
+    await page.screenshot({ path: `${evidence}/s4-popups.png` });
+    s = await snap();
+    check(s.score.total > 0 && pops > 0, 'incidents score with pop-ups where they happen', `score ${s.score.total}, ${pops} pop-ups, deepest chain ${s.score.deepest}`);
+    check(s.score.bestCombo >= 2, 'incidents close together build a combo', `best combo ${s.score.bestCombo}`);
+    await page.waitForFunction(() => !window.__fp.snapshot().replaying, null, { timeout: 15000 }).catch(() => {});
+    const before = (await snap()).replays;
+    await page.evaluate(() => window.__fp.replayNow());
+    const started = await page.waitForFunction(() => window.__fp.snapshot().replaying, null, { timeout: 5000 }).then(() => true, () => false);
+    await sleep(300); await page.screenshot({ path: `${evidence}/s4-replay.png` });
+    const letterbox = await page.locator('#replay:not([hidden])').count();
+    const ended = await page.waitForFunction(() => !window.__fp.snapshot().replaying, null, { timeout: 20000 }).then(() => true, () => false);
+    const f0 = (await snap()).frame; await sleep(500); s = await snap();
+    check(started && letterbox === 1 && ended && s.replays === before + 1 && s.frame > f0, 'the slow-motion replay plays with its letterbox and hands the game back', `replays ${s.replays}`);
     await ctx.close();
   }
   // ── Landscape phone, first start ──

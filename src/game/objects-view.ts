@@ -2,7 +2,6 @@
 // the debris piece pool (one entity per slot, mesh swapped when the slot gets a new part), the grab-target marker
 // (a bobbing yellow arrow, NFR-05) and the throw-arc dots. Positions come from the physics world; no allocation per frame.
 import { Color, Entity, StandardMaterial, type Application } from 'playcanvas';
-import type { PhysicsWorld } from '../physics/world';
 import { BROKEN } from '../physics/world';
 import type { Part, PlacedObject } from '../sim/objects';
 
@@ -34,10 +33,16 @@ function partEntity(p: Part, shadows: boolean): Entity {
 const MARKER_SIZE = 0.14, MARKER_NEAR = 0.5, MARKER_FAR = 1.6, MARKER_MIN_SCALE = 0.3;
 const MARKER_COLOR = '#ffd60a', MARKER_HEIGHT = 0.28, MARKER_BOB = 0.05, MARKER_BOB_HZ = 2.2, ARC_DOT = 0.045, ARC_COLOR = '#ffffff';
 
+/** What the view draws: the live physics world, or a replay frame with the same arrays. */
+export interface ObjectsFrame {
+  pos: Float32Array; rot: Float32Array; state: Uint8Array;
+  piecePos: Float32Array; pieceRot: Float32Array; pieceScale: Float32Array; piecePart: (Part | null)[];
+}
+
 export interface ObjectsView {
   /** marker: whether to show the grab marker and the top of the thing it floats over; arc: xyz points and how many to
    *  show; cam: camera position. */
-  update(w: PhysicsWorld, marker: boolean, mx: number, my: number, mz: number, arc: Float32Array, arcCount: number, time: number, cam: { x: number; y: number; z: number }): void;
+  update(w: ObjectsFrame, marker: boolean, mx: number, my: number, mz: number, arc: Float32Array, arcCount: number, time: number, cam: { x: number; y: number; z: number }): void;
   setShadows(on: boolean): void;
   /** Shows or hides object i's liquid (its type's contents part), e.g. once it is spilled. */
   setContents(i: number, visible: boolean): void;
@@ -51,7 +56,7 @@ export function buildObjectsView(app: Application, placed: readonly PlacedObject
     root.addChild(e);
     return e;
   });
-  const pieces: Entity[] = [], shown = new Uint32Array(poolSize);
+  const pieces: Entity[] = [], shown: (Part | null)[] = new Array<Part | null>(poolSize).fill(null);
   for (let i = 0; i < poolSize; i++) {
     const e = new Entity(`piece-${i}`);
     e.addComponent('render', { type: 'box', material: colorMaterial('#ffffff'), castShadows: true, receiveShadows: true });
@@ -66,15 +71,12 @@ export function buildObjectsView(app: Application, placed: readonly PlacedObject
     d.addComponent('render', { type: 'sphere', material: colorMaterial(ARC_COLOR, 0.6), castShadows: false });
     d.setLocalScale(ARC_DOT, ARC_DOT, ARC_DOT); d.enabled = false; root.addChild(d); dots.push(d);
   }
-  let brokenShown = 0;
   return {
     update(w, showMarker, tx, ty, tz, arc, arcCount, time, cam) {
-      if (w.broken !== brokenShown) {
-        brokenShown = w.broken;
-        for (let i = 0; i < objects.length; i++) if (w.state[i] === BROKEN) objects[i].enabled = false;
-      }
       for (let i = 0; i < objects.length; i++) {
-        if (w.state[i] === BROKEN) continue;
+        const on = w.state[i] !== BROKEN;
+        if (objects[i].enabled !== on) objects[i].enabled = on;
+        if (!on) continue;
         const k = i * 3, j = i * 4;
         objects[i].setLocalPosition(w.pos[k], w.pos[k + 1], w.pos[k + 2]);
         objects[i].setLocalRotation(w.rot[j], w.rot[j + 1], w.rot[j + 2], w.rot[j + 3]);
@@ -82,8 +84,8 @@ export function buildObjectsView(app: Application, placed: readonly PlacedObject
       for (let s = 0; s < pieces.length; s++) {
         const e = pieces[s], sc = w.pieceScale[s], part = w.piecePart[s];
         if (sc <= 0 || !part) { if (e.enabled) e.enabled = false; continue; }
-        if (shown[s] !== w.pieceVersion[s]) {
-          shown[s] = w.pieceVersion[s];
+        if (shown[s] !== part) {
+          shown[s] = part;
           if (e.render) { e.render.type = part.shape; e.render.material = colorMaterial(part.color); }
         }
         if (!e.enabled) e.enabled = true;
