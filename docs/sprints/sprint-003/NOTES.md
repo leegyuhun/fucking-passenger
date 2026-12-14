@@ -61,3 +61,13 @@ Done when (ROADMAP): the first chain works — coffee spilled, someone slips. No
 ## 남은 것 / Open
 - No play check for S3; the deferred S1/S2 play checks also cover throwing coffee pots and luggage.
 - Other liquid containers (galley, toilets) and area effects (fire, suction, flooding) come with S5.
+
+## 리뷰 후 수정 / After review
+`/code-review` (medium) on the S3 commit found four problems, fixed in a follow-up commit:
+- 3rd person: bin doors between the camera and the player did not turn see-through (the doors are not cabin parts):
+  they now go through the same occlusion test and fade on their own materials (open doors never fade).
+- Luggage in a closed bin could be grabbed or hit through the door: the grab and hit picks now see closed doors as
+  solid, like the throw arc and the hold point.
+- Spilling a pot that is not held poured the liquid in front of the player instead of where the pot stands: it now
+  lands at the pot (in the aisle when the player stands in the aisle).
+- On a puddle, being pushed out of a seat block became sliding speed: walls now only take speed away (test added).

@@ -98,7 +98,7 @@ export function thirdPersonPose(b: Body, look: Look, o: Orientation, cfg: Camera
 /** Marks (1) every fading part that hides the player from the camera: crossed by the line from the camera to the
  *  player's head or chest, or containing the camera. With a `focus` (the thing the player can grab or is holding),
  *  parts hiding it are marked too. `out` is indexed by part id. */
-export function markOccluders(cam: CameraPose, b: Body, cfg: CameraConfig, faders: readonly CabinPart[], out: Uint8Array, focus: Vec3 | null = null): void {
+export function markOccluders(cam: CameraPose, b: Body, cfg: CameraConfig, faders: readonly Pick<CabinPart, 'id' | 'box'>[], out: Uint8Array, focus: Vec3 | null = null): void {
   out.fill(0);
   const headY = b.y + cfg.thirdPerson.pivotHeight, chestY = b.y + cfg.thirdPerson.pivotHeight * 0.6;
   for (const p of faders) {

@@ -60,8 +60,10 @@ export function stepBody(b: Body, wish: Wish, jump: boolean, dt: number, cfg: Mo
     const bx = s.box;
     if (bx.y1 > b.y + cfg.stepUp && bx.y0 < b.y + cfg.height) pushCircleOut(b, cfg.radius, bx);
   }
-  // What a wall took away is lost (no sliding on through it).
-  b.vx = (b.x - sx) / dt; b.vz = (b.z - sz) / dt;
+  // What a wall took away is lost (no sliding on through it); a push out of a wall never adds speed.
+  const ax = (b.x - sx) / dt, az = (b.z - sz) / dt;
+  b.vx = Math.max(Math.min(0, b.vx), Math.min(Math.max(0, b.vx), ax));
+  b.vz = Math.max(Math.min(0, b.vz), Math.min(Math.max(0, b.vz), az));
   const g = groundAt(b, cfg, solids);
   if (b.y <= g) { b.y = g; if (b.vy < 0) b.vy = 0; b.grounded = true; }
   else b.grounded = b.y - g < 1e-4;

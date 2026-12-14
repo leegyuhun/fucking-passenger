@@ -121,6 +121,7 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
   const body = newBody(cabin.spawn.x, cabin.spawn.z, cabin.spawn.heading), look = newLook(cabin.spawn.heading);
   const pose = newPose(), axes = { x: 0, y: 0 }, wish = { x: 0, z: 0, magnitude: 0 }, drag = { dx: 0, dy: 0 };
   const occluding = new Uint8Array(cabin.parts.length), opacity = new Float32Array(cabin.parts.length).fill(1);
+  const doorOcc = new Uint8Array(cabin.binDoors.length), doorAlpha = new Float32Array(cabin.binDoors.length).fill(1);
   const pc = matchMedia('(hover: hover) and (pointer: fine)').matches;
   const hud = installHud(doc, input, pc);
   let layout = controlLayout(innerWidth, innerHeight, safeInsets(doc), controlsConfig);
@@ -205,11 +206,12 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
       followHeading(look, body.heading, wish.magnitude > 0, dt, cameraConfig);
       thirdPersonPose(body, look, orientation, cameraConfig, cabin.cameraBlockers, pose);
       markOccluders(pose, body, cameraConfig, cabin.faders, occluding, focusPoint());
+      markOccluders(pose, body, cameraConfig, cabin.binDoors, doorOcc, focusPoint());
       avatarAlpha = avatarOpacity(pose.distance, cameraConfig);
     } else {
       body.heading = look.yaw;
       firstPersonPose(body, look, prefs.fovDeg, cameraConfig, pose);
-      occluding.fill(0);
+      occluding.fill(0); doorOcc.fill(0);
       avatarAlpha = 1;
     }
     fadedCount = 0;
@@ -217,6 +219,10 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
       const a = fadeToward(opacity[p.id], occluding[p.id] === 1, dt, cameraConfig);
       opacity[p.id] = a; if (a < 1) fadedCount++;
       const m = scene.fadeMaterials[p.id]; if (m) setOpacity(m, a);
+    }
+    for (let k = 0; k < doorAlpha.length; k++) {
+      const a = fadeToward(doorAlpha[k], doorOcc[k] === 1 && !world.doorOpen[k], dt, cameraConfig);
+      if (a !== doorAlpha[k]) { doorAlpha[k] = a; fixtures.setDoorOpacity(k, a); }
     }
     interact(dt);
     situation();
@@ -311,10 +317,12 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
     if (pick < 0) { hud.toast(HUD_TEXT.nothingNear); return; }
     const verb = sitVerb[pick]!.id;
     if (pick < doorBase) {
-      // Spilling pours onto the floor in front of the player; standing in the aisle, it runs along the aisle (the
-      // puddle stays between the seat blocks, where people walk).
-      let fx = body.x - Math.sin(facing) * liquidsConfig.spillReach;
-      const fz = body.z - Math.cos(facing) * liquidsConfig.spillReach;
+      // A held container is poured onto the floor in front of the player; one standing somewhere is tipped over where
+      // it stands. Either way, from the aisle the liquid runs along the aisle (the puddle stays between the seat
+      // blocks, where people walk).
+      const held = pick === world.held;
+      let fx = held ? body.x - Math.sin(facing) * liquidsConfig.spillReach : world.pos[pick * 3];
+      const fz = held ? body.z - Math.cos(facing) * liquidsConfig.spillReach : world.pos[pick * 3 + 2];
       if (Math.abs(body.x) <= aisleHalf) fx = Math.max(-aisleHalf, Math.min(aisleHalf, fx)) * AISLE_SPILL_SHARE;
       onObject(verb, pick, fx, fz);
     } else if (pick < npcBase) onBin(verb, pick - doorBase);
@@ -480,7 +488,7 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
         people.throwHeld(vel, ic.throw.spin * PASSENGER_SPIN, ic.throw.ignorePlayerSeconds, launch);
         noise.add('throw', body.x, body.z); throwT = 0;
       } else {
-        const t = pickTarget(cx, cy, cz, reachYaw, targetPos, usable, targets, ic.grab.reach, ic.grab.coneDeg, cabin.solids, targetWeight);
+        const t = pickTarget(cx, cy, cz, reachYaw, targetPos, usable, targets, ic.grab.reach, ic.grab.coneDeg, solids, targetWeight);
         if (t < 0) hud.toast(HUD_TEXT.nothingToGrab);
         else if (t < world.count) world.grab(t);
         else { people.grab(t - world.count); noise.add('hit', body.x, body.z); }
@@ -488,7 +496,7 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
     }
     if (takePress(input, 'hit') && hitCooldown <= 0) {
       hitCooldown = ic.hit.cooldownSeconds; punchT = 0;
-      const t = pickTarget(cx, cy, cz, reachYaw, targetPos, usable, targets, ic.hit.reach, ic.hit.coneDeg, cabin.solids, targetWeight);
+      const t = pickTarget(cx, cy, cz, reachYaw, targetPos, usable, targets, ic.hit.reach, ic.hit.coneDeg, solids, targetWeight);
       if (t >= 0 && t < world.count) {
         const m = world.mass(t);
         world.hit(t, hitImpulse(reachYaw, ic, impulse), hitDeltaV(ic, m), hitImpulseScale(ic, m), launch);
@@ -510,7 +518,7 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
       target = -1;
     } else {
       arcCount = 0;
-      target = pickTarget(cx, cy, cz, reachYaw, targetPos, usable, targets, ic.grab.reach, ic.grab.coneDeg, cabin.solids, targetWeight);
+      target = pickTarget(cx, cy, cz, reachYaw, targetPos, usable, targets, ic.grab.reach, ic.grab.coneDeg, solids, targetWeight);
     }
     if (holding !== world.holding()) { holding = world.holding(); hud.setHolding(holding); }
   }

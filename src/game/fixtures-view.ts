@@ -4,6 +4,7 @@
 import { Color, Entity, Mesh, MeshInstance, StandardMaterial, TorusGeometry, type Application } from 'playcanvas';
 import type { BinDoor } from '../sim/cabin';
 import { doorAngle, type BinsConfig } from '../sim/bins';
+import { setOpacity } from './scene';
 import type { Puddles } from '../sim/liquid';
 
 // Presentation only (m, Hz, degrees).
@@ -33,14 +34,18 @@ function box(name: string, m: StandardMaterial, sx: number, sy: number, sz: numb
 export interface FixturesView {
   /** doorT: seconds each door has been open (-1 closed); ring: where the situation highlight goes, vertical for a bin
    *  door (it faces the aisle) and flat otherwise; null hides it. */
+  /** Door k's opacity (3rd person: a door hiding the player turns see-through). */
+  setDoorOpacity(k: number, a: number): void;
   update(doorT: Float32Array, puddles: Puddles, ring: { x: number; y: number; z: number; vertical: boolean } | null, time: number): void;
 }
 
 /** colors: puddle colour per liquid kind (Puddles.kind indexes it). */
 export function buildFixturesView(app: Application, doors: readonly BinDoor[], bins: BinsConfig, poolSize: number, colors: readonly string[]): FixturesView {
   const root = new Entity('fixtures'); app.root.addChild(root);
-  const doorMat = mat(bins.doorColor, 0.45), handleMat = mat(bins.handleColor, 0.5);
+  // Each door owns its materials so it can fade on its own.
+  const doorMats = doors.map(() => [mat(bins.doorColor, 0.45), mat(bins.handleColor, 0.5)]);
   const hinges = doors.map((d) => {
+    const [doorMat, handleMat] = doorMats[d.id];
     const h = d.y1 - d.y0, len = d.z1 - d.z0;
     const hinge = new Entity(`bin-door-${d.id}`);
     hinge.setLocalPosition(d.x, d.y1, (d.z0 + d.z1) / 2);
@@ -68,6 +73,7 @@ export function buildFixturesView(app: Application, doors: readonly BinDoor[], b
   ring.enabled = false; root.addChild(ring);
 
   return {
+    setDoorOpacity(k, a) { setOpacity(doorMats[k][0], a); setOpacity(doorMats[k][1], a); },
     update(doorT, puddles, target, time) {
       for (let k = 0; k < hinges.length; k++) {
         const t = doorT[k];

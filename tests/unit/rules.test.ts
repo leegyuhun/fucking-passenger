@@ -92,6 +92,12 @@ describe('puddles and slipping', () => {
     expect(run(Infinity)).toBe(0);
     expect(run(lc.playerGrip)).toBeGreaterThan(0.3);
   });
+  it('on a puddle, being pushed out of a seat block never turns into sliding speed', () => {
+    const seat = cabin.solids.find((p) => p.kind === 'seat')!.box;
+    const b = newBody(seat.x0 - mc.radius + 0.05, (seat.z0 + seat.z1) / 2, 0);
+    stepBody(b, { x: 0, z: 0, magnitude: 0 }, false, 1 / 60, mc, cabin.solids, cabin.height, lc.playerGrip);
+    expect(b.vx).toBe(0); expect(b.vz).toBe(0);
+  });
 });
 
 describe('situation button', () => {
