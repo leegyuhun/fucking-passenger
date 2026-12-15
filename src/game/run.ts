@@ -123,6 +123,8 @@ export interface DebugSnapshot {
    *  cards' text; passengers by type. */
   start: { weather: string; time: string; missions: string[]; done: boolean[] }; events: string[]; animalsOut: number; cagesOpened: number;
   slide: boolean; fire: boolean; cards: { start: string; banner: string }; types: Record<string, number>;
+  /** Draw calls in the last frame and mesh instances in the scene (S8 quality pass). */
+  render: { drawCalls: number; meshes: number };
   npcs: { count: number; held: number; out: number; surprised: number; panic: number; thrown: number; knockouts: number; ragdolls: number };
 }
 
@@ -275,6 +277,7 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
     playerView.setShadows(q.shadows); for (const v of npcViews) v.setShadows(q.shadows);
     world.setDebris(q.debrisSeconds, q.debrisMax);
     people.setRagdollMax(q.ragdollMax);
+    scene.setViewDistance(q.viewDistance);
     app.resizeCanvas(innerWidth, innerHeight);
   };
   const setMode = (m: ViewMode) => { mode = m; prefs.view = m; persist(); hud.setView(m); };
@@ -1044,6 +1047,7 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
       gauge: gauge.value, stage: gauge.stage(), chasing: npcs.filter((n) => n.chasing).length, catches,
       start: { weather: start.weather.id, time: start.time.id, missions: start.missions.map((m) => m.id), done: [...missions.done] },
       events: [...bigEvents.fired], animalsOut, cagesOpened, slide: slide.on, fire: fireOn, cards: cards.shown(),
+      render: { drawCalls: (app.stats as unknown as { drawCalls: { total: number } }).drawCalls.total, meshes: (app.stats as unknown as { scene: { meshInstances: number } }).scene.meshInstances },
       types: npcs.reduce((a, n) => { a[n.type.id] = (a[n.type.id] ?? 0) + 1; return a; }, {} as Record<string, number>),
       flight: { autopilot: flight.autopilot, roll: flight.roll, pitch: flight.pitch, turbulence: flight.turbulence, chain: flight.chain }, breaches: breaches.active(), masks: masksT >= 0, suckedOut,
       faded: fadedCount, avatarOpacity: avatarAlpha, tutorial: guide.step(), save: opened.status, layout,

@@ -188,6 +188,18 @@ Portrait (one hand)                    Landscape (two hands)
 - An ending event plays out live for a few seconds with the controls off, then the highlights and the result card,
   which also lists the missions (☑ done) and the big events seen.
 
+## Quality levels (S8)
+
+The settings menu's 화질 switch (낮음 / 보통 / 높음) changes only how things look, never what happens:
+
+| | 낮음 | 보통 | 높음 |
+|---|---|---|---|
+| pixel ratio (max) | 1 | 1.5 | 2 |
+| shadows | off | off | on |
+| debris lifetime / count | 3 s / 20 | 5 s / 40 | 8 s / 64 |
+| ragdolls simulated at once | 4 | 7 | 12 |
+| view distance (then a warm haze) | 10 m | 15 m | 40 m |
+
 ## Never stuck
 
 Everything held (stick, keys, look drag, waiting presses) is released when the finger lifts or the pointer is

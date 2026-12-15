@@ -4,7 +4,8 @@ export type QualityLevel = 'low' | 'mid' | 'high';
 export const QUALITY_LEVELS: readonly QualityLevel[] = ['low', 'mid', 'high'];
 export const QUALITY_LABEL: Readonly<Record<QualityLevel, string>> = Object.freeze({ low: '낮음', mid: '보통', high: '높음' });
 /** ragdollMax: how many knocked-out passengers simulate at once (the rest freeze where they lie). */
-export interface QualitySettings { pixelRatio: number; shadows: boolean; debrisSeconds: number; debrisMax: number; ragdollMax: number }
+/** viewDistance (S8): how far the camera draws (m); the cabin fades into a haze before it. */
+export interface QualitySettings { pixelRatio: number; shadows: boolean; debrisSeconds: number; debrisMax: number; ragdollMax: number; viewDistance: number }
 export interface QualityConfig { default: QualityLevel; levels: Record<QualityLevel, QualitySettings> }
 /** Settings menu: low → mid → high → low. */
 export const nextQuality = (q: QualityLevel): QualityLevel => QUALITY_LEVELS[(QUALITY_LEVELS.indexOf(q) + 1) % QUALITY_LEVELS.length];

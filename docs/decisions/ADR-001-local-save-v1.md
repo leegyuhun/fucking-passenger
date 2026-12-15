@@ -15,3 +15,9 @@
 - Consequences: saves stay small (preferences now; per-stage records and unlocks later). If a later Sprint needs larger
   data (replays, encyclopedia images), it writes a new ADR (IndexedDB) and migrates; the version and fixture rules in
   AGENTS.md apply either way.
+
+## Addendum (S8, 2026-12-15): v1 settled for the airplane trial build
+- The trial build keeps v1 as it is: device preferences only. A round (score, missions, events) is not saved — a
+  round lasts five minutes and the PRD's records, unlocks and encyclopedia are meta features of S9+ (FR-13).
+- The first save change after the trial (records, unlocks) is v2 with a `1 → 2` migration and a v1 fixture test, per
+  AGENTS.md. `tests/fixtures/save/` keeps the v1 fixtures unchanged.

@@ -4,6 +4,7 @@
 // escape slide that blows up in the cabin, the engine fire outside. Presentation only.
 import { Color, Entity, StandardMaterial, type Application } from 'playcanvas';
 import type { Cabin, CabinConfig } from '../sim/cabin';
+import { batchStatic } from './scene';
 
 // Presentation sizes (m), colours and timings.
 const YOKE = { column: 0.05, h: 0.22, bar: 0.32, grip: 0.06 }, SCREEN = { w: 0.32, h: 0.2, t: 0.02 }, LAMP = 0.07;
@@ -111,6 +112,8 @@ export function buildPlaneView(app: Application, cabin: Cabin, c: CabinConfig, b
   const clothMat = mat(blanket.color);
   box(cloth, clothMat, BLANKET.w, BLANKET.t, BLANKET.d, 0, 0, 0);
   for (const s of [-1, 1]) box(cloth, clothMat, BLANKET.t, BLANKET.hang, BLANKET.d, s * BLANKET.w / 2, -BLANKET.hang / 2, 0);
+  // Everything placed straight on the root never moves again (the lamps toggle): static batch (S8).
+  for (const e of root.children) if (e.name === 'plane-part' && e !== lampOn && e !== lampOff) batchStatic(app, e as Entity);
   let shownOn = true, masksShown = false;
   return {
     setSlide(x, z, k, length, height, color) {

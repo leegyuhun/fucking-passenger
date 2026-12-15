@@ -1,13 +1,13 @@
 // Browser smoke check of the built game (npm run test:browser builds first). Headless Chromium with SwiftShader and
 // emulated touch: it is a functional check, not device or performance evidence. Screenshots go to
-// docs/sprints/sprint-007/evidence/ (git-ignored).
+// docs/sprints/sprint-008/evidence/ (git-ignored).
 import { chromium } from '@playwright/test';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { preview } from 'vite';
 
-const evidence = resolve(process.env.FP_EVIDENCE || 'docs/sprints/sprint-007/evidence');
+const evidence = resolve(process.env.FP_EVIDENCE || 'docs/sprints/sprint-008/evidence');
 await mkdir(evidence, { recursive: true });
 const server = await preview({ preview: { port: 0, host: '127.0.0.1' }, logLevel: 'silent' });
 const url = server.resolvedUrls.local[0];
@@ -71,8 +71,13 @@ try {
     check(Math.abs(s.yawDeg - yaw0) > 10, 'dragging the upper screen turns the camera', `${(s.yawDeg - yaw0).toFixed(1)}°`);
     await page.screenshot({ path: `${evidence}/portrait-3p-looked.png` });
     // Turn the camera toward the seats: they fade when they hide the player.
+    // (Where the drag ends depends on the frame rate: keep turning a quarter at a time until seats come between.)
     await touchDrag(page, [200, 250], [200 + 360, 250], 100, 3);
-    await page.waitForFunction(() => { const q = window.__fp.snapshot(); return q.faded > 0 || q.pulled; }, null, { timeout: 5000 }).catch(() => {});
+    for (let k = 0; k < 4; k++) {
+      const hid = await page.waitForFunction(() => { const q = window.__fp.snapshot(); return q.faded > 0 || q.pulled; }, null, { timeout: 3000 }).then(() => true, () => false);
+      if (hid) break;
+      await touchDrag(page, [200, 250], [290, 250], 100, 3);
+    }
     s = await snap();
     await page.screenshot({ path: `${evidence}/portrait-3p-side.png` });
     check(s.faded > 0 || s.pulled, 'camera turned across the seats: pulled in or seats see-through', `faded ${s.faded}, pulled ${s.pulled}, player ${s.x.toFixed(2)},${s.z.toFixed(2)} yaw ${s.yawDeg.toFixed(0)} camera ${JSON.stringify(s.camera)} score ${s.score.total}`);
@@ -110,6 +115,17 @@ try {
     const items = await page.locator('#settings-menu .settings-main .settings-item:visible').allTextContents();
     check(items.length === 7 && items.some((t) => t.startsWith('화질')) && items.includes('처음부터 하기') && items.includes('안내 다시 보기') && items.includes('닫기'), 'settings panel items', items.join(' | '));
     await page.screenshot({ path: `${evidence}/settings.png` });
+    // Quality (S8): low draws less of the cabin (a shorter view into a haze) than the level before; it is kept.
+    {
+      const q = page.locator('#settings-menu .settings-main .settings-item').first();
+      await page.evaluate(() => window.__fp.place(0, 9, 0));
+      const at = async () => { await sleep(1500); return (await snap()).render.drawCalls; };
+      const seen = {};
+      for (let k = 0; k < 3; k++) { const label = await q.textContent(); await page.click('#settings-menu .settings-item.quiet'); seen[label] = await at(); await page.click('#settings-toggle'); await q.click(); }
+      const low = seen['화질: 낮음'], mid = seen['화질: 보통'], high = seen['화질: 높음'];
+      check(low < mid && mid < high, 'quality levels: low draws less than mid, mid less than high (shadows)', JSON.stringify(seen));
+      await page.click('#settings-menu .settings-item.quiet'); await page.click('#settings-toggle');
+    }
     await page.click('text=처음부터 하기');
     check(await page.locator('.settings-confirm').isVisible(), '"처음부터 하기" asks for confirmation first');
     await page.click('.settings-confirm .settings-item:not(.danger)'); // 취소

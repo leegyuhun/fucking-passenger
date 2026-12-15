@@ -1,7 +1,7 @@
 // The plane's inside (S5 look, PRD 11): the parts from src/sim/cabin.ts as bright low-poly boxes with seat headrests
 // and armrests, warm ceiling light strips, a sky with clouds going by in every window, the lights and the camera with
 // 1st-person arms. Presentation only: positions come from sim.
-import { ADDRESS_REPEAT, Application, BLEND_NONE, BLEND_NORMAL, Color, Entity, PIXELFORMAT_RGBA8, StandardMaterial, Texture, Vec2 } from 'playcanvas';
+import { ADDRESS_REPEAT, Application, FOG_LINEAR, BLEND_NONE, BLEND_NORMAL, Color, Entity, PIXELFORMAT_RGBA8, StandardMaterial, Texture, Vec2 } from 'playcanvas';
 import type { Cabin, PartKind } from '../sim/cabin';
 import type { Look } from '../sim/character';
 
@@ -34,6 +34,24 @@ function boxEntity(name: string, mat: StandardMaterial, sx: number, sy: number, 
   return e;
 }
 
+// Static batching (S8 quality pass, NFR-01): cabin geometry that never moves, fades or changes material is merged per
+// material into a few meshes, in cells this big (m) so frustum culling still drops what is behind the camera.
+const STATIC_CELL_M = 4;
+// The haze at the end of the view distance: the cabin's warm beige, from this share of the distance on.
+const HAZE_RGB = [0.84, 0.8, 0.74], HAZE_START = 0.5;
+const staticGroups = new WeakMap<Application, number>();
+/** The static batch group of this app (created once); entities in it must never move, fade or swap material. */
+export function staticBatchGroup(app: Application): number {
+  let id = staticGroups.get(app);
+  if (id === undefined) { id = app.batcher.addGroup('cabin-static', false, STATIC_CELL_M).id; staticGroups.set(app, id); }
+  return id;
+}
+/** Puts an entity's render into the static batch. */
+export function batchStatic(app: Application, e: Entity): Entity {
+  if (e.render) e.render.batchGroupId = staticBatchGroup(app);
+  return e;
+}
+
 /** Sets a material's opacity (1 = opaque). Writes only on change. */
 export function setOpacity(m: StandardMaterial, a: number): void {
   if (m.opacity === a) return;
@@ -51,6 +69,8 @@ export interface SceneHandles {
   setSky(offset: number, rollDeg: number): void;
   /** The time of day and weather (S7): light level (1 = day) and the sky's tint. */
   setMood(ambient: number, sky: string): void;
+  /** Quality (S8): the camera draws this far; the cabin fades into its haze over the last part. */
+  setViewDistance(m: number): void;
   /** A window (cabin part id) breaks: dark, with the sky gone. */
   breakWindow(part: number): void;
 }
@@ -106,19 +126,20 @@ export function buildScene(app: Application, cabin: Cabin, player: Look): SceneH
     const seatish = p.kind === 'seat' || p.kind === 'seatBack';
     const e = add(`${p.kind}-${p.id}`, m, b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, seatish);
     if (p.kind === 'window') windowEntities.set(p.id, e);
+    else if (!p.fades) batchStatic(app, e);
     // Seat details share the part's material, so they fade with it.
     // Kept to one headrest per seat and one armrest per seat block (on the aisle side): entity count is the phone's
     // cost here (NFR-01).
     if (p.kind === 'seatBack') add('headrest', m, b.x0 + HEADREST.inset, b.y1, b.z0 - HEADREST.d, b.x1 - HEADREST.inset, b.y1 + HEADREST.h, b.z1, true);
     if (p.kind === 'seat' && aisleSeat(b)) {
       const x = b.x0 < 0 ? b.x1 - ARM.w : b.x0;
-      add('armrest', arm, x, b.y1, b.z0 + (b.z1 - b.z0) * (1 - ARM.d), x + ARM.w, b.y1 + ARM.h, b.z1, false);
+      batchStatic(app, add('armrest', arm, x, b.y1, b.z0 + (b.z1 - b.z0) * (1 - ARM.d), x + ARM.w, b.y1 + ARM.h, b.z1, false));
     }
   }
   // Warm light strips along the ceiling on both sides, nose to tail.
   for (const side of [-1, 1]) {
     const x = side * (cabin.halfWidth - STRIP.inset - 0.6);
-    add('light-strip', strip, x - STRIP.w / 2, cabin.height - STRIP.h, cabin.zMin + 0.3, x + STRIP.w / 2, cabin.height, cabin.zMax - 0.3, false);
+    batchStatic(app, add('light-strip', strip, x - STRIP.w / 2, cabin.height - STRIP.h, cabin.zMin + 0.3, x + STRIP.w / 2, cabin.height, cabin.zMax - 0.3, false));
   }
   const skyOffset = new Vec2();
   const light = new Entity('sun');
@@ -143,6 +164,12 @@ export function buildScene(app: Application, cabin: Cabin, player: Look): SceneH
   camera.addChild(fpArms);
   return {
     root, camera, light, fpArms, fpSides, fadeMaterials,
+    setViewDistance(m) {
+      camera.camera!.farClip = m;
+      app.scene.fog.type = FOG_LINEAR; app.scene.fog.start = m * HAZE_START; app.scene.fog.end = m;
+      app.scene.fog.color = new Color(HAZE_RGB[0], HAZE_RGB[1], HAZE_RGB[2]);
+      camera.camera!.clearColor = app.scene.fog.color;   // past the view distance: the same haze, no cut
+    },
     setMood(ambient, tint) {
       const [r, g, b] = hexRgb(tint);
       app.scene.ambientLight = new Color(0.66 * ambient, 0.63 * ambient, 0.6 * ambient);

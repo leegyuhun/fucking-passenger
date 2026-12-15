@@ -45,7 +45,7 @@ levels, indirect multipliers, slow-motion and replay timing); `flight`, `fixture
 `objects` the `zonePlacements`, `npcs` the cockpit `pilots`); `suppression`, `round` (S6; `npcs` gained the crew and
 security `staff` and each type's `stands`, `chaseFrom`, `chaseSpeed`); `start`, `missions`, `events` (S7; `objects`
 types gained `release` for cages, `cabin` the `exitRow`, `fixtures` the exit). `objects` checks its tags against `tags`,
-its liquid specs against the `liquid` tag and its placements against `cabin`; `quality` checks its debris counts
+its liquid specs against the `liquid` tag and its placements against `cabin`; `quality` (S8: each level's `viewDistance`) checks its debris counts
 against `physics.piecePool`; `npcs` checks its placements against `cabin`, its looks and the seats `objects` already
 uses, and its tags against `tags`; `character` checks the mass shares add up; `rules` checks every trigger (a verb or
 an event), tag, effect and noise exists, no pair twice, and every situation verb has a rule; `bins` checks its tags.
