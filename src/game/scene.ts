@@ -142,6 +142,12 @@ export function buildScene(app: Application, cabin: Cabin, player: Look): SceneH
     batchStatic(app, add('light-strip', strip, x - STRIP.w / 2, cabin.height - STRIP.h, cabin.zMin + 0.3, x + STRIP.w / 2, cabin.height, cabin.zMax - 0.3, false));
   }
   const skyOffset = new Vec2();
+  // The haze takes the cabin's light level (night is darker), and the same colour fills behind the view distance.
+  let light01 = 1;
+  const haze = () => {
+    app.scene.fog.color = new Color(HAZE_RGB[0] * light01, HAZE_RGB[1] * light01, HAZE_RGB[2] * light01);
+    camera.camera!.clearColor = app.scene.fog.color;   // past the view distance: the same haze, no cut
+  };
   const light = new Entity('sun');
   light.addComponent('light', { type: 'directional', color: new Color(1, 0.97, 0.9), intensity: SUN_INTENSITY, castShadows: false, shadowDistance: 14, shadowResolution: 1024, normalOffsetBias: 0.05 });
   light.setEulerAngles(55, 25, 0); root.addChild(light);
@@ -167,11 +173,11 @@ export function buildScene(app: Application, cabin: Cabin, player: Look): SceneH
     setViewDistance(m) {
       camera.camera!.farClip = m;
       app.scene.fog.type = FOG_LINEAR; app.scene.fog.start = m * HAZE_START; app.scene.fog.end = m;
-      app.scene.fog.color = new Color(HAZE_RGB[0], HAZE_RGB[1], HAZE_RGB[2]);
-      camera.camera!.clearColor = app.scene.fog.color;   // past the view distance: the same haze, no cut
+      haze();
     },
     setMood(ambient, tint) {
       const [r, g, b] = hexRgb(tint);
+      light01 = ambient; haze();
       app.scene.ambientLight = new Color(0.66 * ambient, 0.63 * ambient, 0.6 * ambient);
       light.light!.intensity = SUN_INTENSITY * ambient;
       sky.emissive = new Color(r, g, b); sky.diffuse = new Color(r, g, b); sky.update();

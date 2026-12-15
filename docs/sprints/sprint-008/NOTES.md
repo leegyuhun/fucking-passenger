@@ -44,3 +44,10 @@ different see-through method; left for after the phone check, if the phone shows
 ## 플레이 체크 / Play check (pending)
 Waiting for the user's phone play check of the whole trial build (with the S1, S2 and S4 checks that were deferred):
 see the final report of this session. Their words go here verbatim.
+
+## 리뷰 후 수정 / After review
+`/code-review` (medium) on the S8 commit found no batching problem (every batched entity checked: none moves, fades
+or changes material). One fix: the haze kept the day colour at night, so the far cabin looked brighter than the near
+one; it now follows the time of day's light level.
+- Browser runs: 72/74 once (the S2 throw flew 0.68 m, and the get-up check after it), 74/74 on the rerun with no
+  change. The throw check is sensitive to the headless frame rate; watch it if it fails again.
