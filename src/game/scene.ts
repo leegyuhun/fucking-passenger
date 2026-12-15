@@ -1,38 +1,30 @@
-// The plane's inside (S5 look, PRD 11): the parts from src/sim/cabin.ts as bright low-poly boxes with seat headrests
-// and armrests, warm ceiling light strips, a sky with clouds going by in every window, the lights and the camera with
-// 1st-person arms. Presentation only: positions come from sim.
-import { ADDRESS_REPEAT, Application, FOG_LINEAR, BLEND_NONE, BLEND_NORMAL, Color, Entity, PIXELFORMAT_RGBA8, StandardMaterial, Texture, Vec2 } from 'playcanvas';
-import type { Cabin, PartKind } from '../sim/cabin';
-import type { Look } from '../sim/character';
+// The plane's inside on screen (S5 look, S9 look pass, PRD 11): the cabin models (src/game/cabin-models.ts), a sky
+// with clouds going by in every window, the lights and the camera. Rendering: ACES tone mapping and sRGB output, image
+// based ambient light from a small procedural cabin environment (bright ceiling, warm walls, darker carpet), a soft
+// shadowed key light from above, and on the high quality level a post-processing frame with SSAO and 4× MSAA.
+// Presentation only: positions come from sim.
+import {
+  ADDRESS_REPEAT, BLEND_NONE, BLEND_NORMAL, CameraFrame, Color, EnvLighting, Entity, FOG_LINEAR, GAMMA_SRGB, LAYERID_SKYBOX, PIXELFORMAT_RGBA8,
+  SHADOW_PCF3_32F, SHADOW_PCF5_32F, SSAOTYPE_LIGHTING, SSAOTYPE_NONE, StandardMaterial, Texture, TONEMAP_ACES, Vec2, type Application,
+} from 'playcanvas';
+import type { Cabin, CabinConfig } from '../sim/cabin';
+import { buildCabinModels } from './cabin-models';
 
-const PALETTE: Record<PartKind, [number, number, number]> = {
-  floor: [0.33, 0.35, 0.62], ceiling: [0.96, 0.95, 0.9], wall: [0.95, 0.91, 0.8], bulkhead: [0.84, 0.8, 0.74],
-  seat: [0.16, 0.55, 0.72], seatBack: [0.13, 0.46, 0.64], bin: [0.86, 0.87, 0.9], window: [0.62, 0.85, 1],
-  tile: [0.78, 0.8, 0.84], deck: [0.42, 0.45, 0.5], partition: [0.93, 0.88, 0.76], counter: [0.82, 0.84, 0.88],
-  cabinet: [0.9, 0.9, 0.93], console: [0.2, 0.24, 0.32], toilet: [1, 1, 1], sink: [0.85, 0.9, 0.95], mirror: [0.75, 0.9, 1],
-};
-
-// Art sizes (m): headrest, its cloth cover, armrests; ceiling light strips; the sky texture (px) and its clouds.
-const HEADREST = { h: 0.24, d: 0.06, inset: 0.05 }, ARM = { w: 0.05, h: 0.2, d: 0.75 };
-const STRIP = { w: 0.12, h: 0.02, inset: 0.35 }, SKY_PX = 128, CLOUDS = 7;
-const ARM_RGB: [number, number, number] = [0.32, 0.34, 0.42];
-const STRIP_RGB: [number, number, number] = [1, 0.86, 0.62], BROKEN_RGB: [number, number, number] = [0.08, 0.1, 0.16];
-
-function material(rgb: [number, number, number], emissive = false): StandardMaterial {
-  const m = new StandardMaterial();
-  m.diffuse = new Color(rgb[0], rgb[1], rgb[2]);
-  if (emissive) { m.emissive = new Color(rgb[0], rgb[1], rgb[2]); m.emissiveIntensity = 0.9; }
-  m.gloss = 0.25; m.useMetalness = true; m.metalness = 0;
-  m.update();
-  return m;
-}
-
-function boxEntity(name: string, mat: StandardMaterial, sx: number, sy: number, sz: number, shadows: boolean): Entity {
-  const e = new Entity(name);
-  e.addComponent('render', { type: 'box', material: mat, castShadows: shadows, receiveShadows: true });
-  e.setLocalScale(sx, sy, sz);
-  return e;
-}
+// The sky texture (px) and its clouds; the broken window's dark.
+const SKY_PX = 128, CLOUDS = 7, BROKEN_RGB = [0.08, 0.1, 0.16];
+// Lights: the key light from the ceiling (slightly toward the tail so seats cast onto the aisle), a warm fill, and how
+// bright the image-based ambient is at day. Exposure lifts the image after ACES.
+// elevationDeg: how high the sun stands above the horizon (a directional light shines along its -y axis, so the entity
+// is tilted by 90° - elevation).
+const RIGHT_ANGLE_DEG = 90;
+const KEY = { intensity: 1.25, elevationDeg: 62, yawDeg: 18, shadowDistance: 16, normalOffsetBias: 0.06, bias: 0.15 };
+// Without image-based light (checks only): a flat warm ambient of about the same brightness.
+const FLAT_AMBIENT = [0.7, 0.66, 0.62];
+const FILL = { intensity: 0.55, range: 26 }, AMBIENT = 1.05, EXPOSURE = 1.25;
+// The procedural environment cube (px per face) and the prefiltered atlas made from it.
+const ENV_PX = 32, ENV_ATLAS_PX = 256, ENV_SAMPLES = 128;
+// SSAO on the high level (CameraFrame units).
+const SSAO = { radius: 0.5, intensity: 0.55, samples: 10, power: 1.4, scale: 0.75 }, MSAA_SAMPLES = 4;
 
 // Static batching (S8 quality pass, NFR-01): cabin geometry that never moves, fades or changes material is merged per
 // material into a few meshes, in cells this big (m) so frustum culling still drops what is behind the camera.
@@ -59,10 +51,11 @@ export function setOpacity(m: StandardMaterial, a: number): void {
   m.update();
 }
 
+/** What the quality level asks of the renderer. */
+export interface RenderQuality { shadows: boolean; shadowSize: number; postFx: boolean }
+
 export interface SceneHandles {
-  root: Entity; camera: Entity; light: Entity; fpArms: Entity;
-  /** 1st-person arm groups, left then right, at rest at the origin of fpArms (punch and hold move them). */
-  fpSides: Entity[];
+  root: Entity; camera: Entity; light: Entity;
   /** Per-part material for the parts that fade (null for the others), indexed by part id. */
   fadeMaterials: (StandardMaterial | null)[];
   /** The sky in the windows: clouds go by (offset in texture widths) and tilt with the roll (degrees). */
@@ -71,6 +64,10 @@ export interface SceneHandles {
   setMood(ambient: number, sky: string): void;
   /** Quality (S8): the camera draws this far; the cabin fades into its haze over the last part. */
   setViewDistance(m: number): void;
+  /** Quality (S9): shadows (soft on the higher size), SSAO and MSAA post-processing. */
+  setRender(q: RenderQuality): void;
+  /** Image-based light on, or (checks only) a flat ambient colour instead. */
+  setIbl(on: boolean): void;
   /** A window (cabin part id) breaks: dark, with the sky gone. */
   breakWindow(part: number): void;
 }
@@ -94,93 +91,101 @@ function skyTexture(app: Application): Texture {
   return t;
 }
 
-// The sun's light at day (S7 scales it by the time of day).
-const SUN_INTENSITY = 1.1;
+/** The cabin as seen from the middle, as a cube map: a bright ceiling, warm cream walls (lighter at the top, a band of
+ *  windows' sky blue), and a darker indigo carpet below. Prefiltered into the ambient light atlas. */
+function cabinEnvironment(app: Application): Texture {
+  const face = (kind: 'up' | 'down' | 'side') => {
+    const c = document.createElement('canvas'); c.width = c.height = ENV_PX;
+    const g = c.getContext('2d')!;
+    if (kind === 'up') { g.fillStyle = '#fff6e6'; g.fillRect(0, 0, ENV_PX, ENV_PX); }
+    else if (kind === 'down') { g.fillStyle = '#4a4f7a'; g.fillRect(0, 0, ENV_PX, ENV_PX); }
+    else {
+      const grad = g.createLinearGradient(0, 0, 0, ENV_PX);
+      grad.addColorStop(0, '#fff1dc'); grad.addColorStop(0.45, '#efe2cb'); grad.addColorStop(0.5, '#bfe1ff'); grad.addColorStop(0.58, '#e8dcc6'); grad.addColorStop(1, '#6a6a86');
+      g.fillStyle = grad; g.fillRect(0, 0, ENV_PX, ENV_PX);
+    }
+    return c;
+  };
+  const side = face('side');
+  // Cube faces: +x, -x, +y, -y, +z, -z.
+  const cube = new Texture(app.graphicsDevice, { cubemap: true, width: ENV_PX, height: ENV_PX, format: PIXELFORMAT_RGBA8, mipmaps: false });
+  cube.setSource([side, side, face('up'), face('down'), side, side]);
+  const lighting = EnvLighting.generateLightingSource(cube, { size: ENV_PX * 2 });
+  const atlas = EnvLighting.generateAtlas(lighting, { size: ENV_ATLAS_PX, numReflectionSamples: ENV_SAMPLES, numAmbientSamples: ENV_SAMPLES * 4 });
+  cube.destroy(); lighting.destroy();
+  return atlas;
+}
+
 const hexRgb = (hex: string): [number, number, number] => { const n = parseInt(hex.slice(1), 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };
 
-/** The cabin, lights and camera. The player's character is built by src/game/character-view.ts; the 1st-person arms
- *  wear the player's shirt and skin colours. */
-export function buildScene(app: Application, cabin: Cabin, player: Look): SceneHandles {
+/** The cabin, lights and camera. Characters are built by src/game/character-view.ts. */
+export function buildScene(app: Application, cabin: Cabin, cabinConfig: CabinConfig): SceneHandles {
   const root = new Entity('scene'); app.root.addChild(root);
-  app.scene.ambientLight = new Color(0.66, 0.63, 0.6);
-  const shared = new Map<PartKind, StandardMaterial>();
-  const fadeMaterials: (StandardMaterial | null)[] = [];
-  const sky = material(PALETTE.window, true);
-  sky.emissiveMap = skyTexture(app); sky.diffuseMap = sky.emissiveMap; sky.emissiveIntensity = 1; sky.update();
-  const broken = material(BROKEN_RGB), arm = material(ARM_RGB), strip = material(STRIP_RGB, true);
-  // The seat next to the aisle (or a lone seat): its inner edge is the closest to x = 0 among seats of its block.
-  const aisleSeat = (b: { x0: number; x1: number }) => Math.min(Math.abs(b.x0), Math.abs(b.x1)) < cabin.halfWidth / 3;
-  const windowEntities = new Map<number, Entity>();
-  const add = (name: string, m: StandardMaterial, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, shadows: boolean) => {
-    const e = boxEntity(name, m, x1 - x0, y1 - y0, z1 - z0, shadows);
-    e.setLocalPosition((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); root.addChild(e);
-    return e;
-  };
-  for (const p of cabin.parts) {
-    const b = p.box;
-    let m: StandardMaterial;
-    if (p.kind === 'window') m = sky;
-    else if (p.fades) m = material(PALETTE[p.kind]);
-    else { m = shared.get(p.kind) ?? material(PALETTE[p.kind], p.kind === 'mirror'); shared.set(p.kind, m); }
-    fadeMaterials[p.id] = p.fades ? m : null;
-    const seatish = p.kind === 'seat' || p.kind === 'seatBack';
-    const e = add(`${p.kind}-${p.id}`, m, b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, seatish);
-    if (p.kind === 'window') windowEntities.set(p.id, e);
-    else if (!p.fades) batchStatic(app, e);
-    // Seat details share the part's material, so they fade with it.
-    // Kept to one headrest per seat and one armrest per seat block (on the aisle side): entity count is the phone's
-    // cost here (NFR-01).
-    if (p.kind === 'seatBack') add('headrest', m, b.x0 + HEADREST.inset, b.y1, b.z0 - HEADREST.d, b.x1 - HEADREST.inset, b.y1 + HEADREST.h, b.z1, true);
-    if (p.kind === 'seat' && aisleSeat(b)) {
-      const x = b.x0 < 0 ? b.x1 - ARM.w : b.x0;
-      batchStatic(app, add('armrest', arm, x, b.y1, b.z0 + (b.z1 - b.z0) * (1 - ARM.d), x + ARM.w, b.y1 + ARM.h, b.z1, false));
-    }
-  }
-  // Warm light strips along the ceiling on both sides, nose to tail.
-  for (const side of [-1, 1]) {
-    const x = side * (cabin.halfWidth - STRIP.inset - 0.6);
-    batchStatic(app, add('light-strip', strip, x - STRIP.w / 2, cabin.height - STRIP.h, cabin.zMin + 0.3, x + STRIP.w / 2, cabin.height, cabin.zMax - 0.3, false));
-  }
+  const envAtlas = cabinEnvironment(app);
+  app.scene.envAtlas = envAtlas;
+  app.scene.skyboxIntensity = AMBIENT; app.scene.exposure = EXPOSURE;
+  const sky = new StandardMaterial();
+  sky.emissiveMap = skyTexture(app); sky.diffuseMap = sky.emissiveMap; sky.emissive.set(1, 1, 1); sky.emissiveIntensity = 1; sky.useLighting = false; sky.update();
+  const broken = new StandardMaterial(); broken.diffuse.set(BROKEN_RGB[0], BROKEN_RGB[1], BROKEN_RGB[2]); broken.update();
+  const models = buildCabinModels(app, root, cabin, cabinConfig, sky, (e) => batchStatic(app, e));
+
   const skyOffset = new Vec2();
+  const light = new Entity('key-light');
+  light.addComponent('light', {
+    type: 'directional', color: new Color(1, 0.97, 0.92), intensity: KEY.intensity, castShadows: false, shadowDistance: KEY.shadowDistance,
+    shadowResolution: 1024, shadowType: SHADOW_PCF3_32F, normalOffsetBias: KEY.normalOffsetBias, shadowBias: KEY.bias,
+  });
+  light.setEulerAngles(RIGHT_ANGLE_DEG - KEY.elevationDeg, KEY.yawDeg, 0); root.addChild(light);
+  const fill = new Entity('cabin-light');
+  fill.addComponent('light', { type: 'omni', color: new Color(1, 0.9, 0.74), intensity: FILL.intensity, range: FILL.range });
+  fill.setLocalPosition(0, cabin.height - 0.3, (cabin.zMin + cabin.zMax) / 2); root.addChild(fill);
+
+  const camera = new Entity('camera');
+  camera.addComponent('camera', { clearColor: new Color(0.62, 0.82, 0.98), fov: 70, nearClip: 0.05, farClip: 80 });
+  const cc = camera.camera!;
+  cc.toneMapping = TONEMAP_ACES; cc.gammaCorrection = GAMMA_SRGB;
+  // The environment is only light: no sky box behind the cabin (the haze colour fills past the view distance).
+  cc.layers = cc.layers.filter((id) => id !== LAYERID_SKYBOX);
+  root.addChild(camera);
+  let frame: CameraFrame | null = null;
   // The haze takes the cabin's light level (night is darker), and the same colour fills behind the view distance.
   let light01 = 1;
   const haze = () => {
     app.scene.fog.color = new Color(HAZE_RGB[0] * light01, HAZE_RGB[1] * light01, HAZE_RGB[2] * light01);
-    camera.camera!.clearColor = app.scene.fog.color;   // past the view distance: the same haze, no cut
+    cc.clearColor = app.scene.fog.color;   // past the view distance: the same haze, no cut
   };
-  const light = new Entity('sun');
-  light.addComponent('light', { type: 'directional', color: new Color(1, 0.97, 0.9), intensity: SUN_INTENSITY, castShadows: false, shadowDistance: 14, shadowResolution: 1024, normalOffsetBias: 0.05 });
-  light.setEulerAngles(55, 25, 0); root.addChild(light);
-  const fill = new Entity('cabin-light');
-  fill.addComponent('light', { type: 'omni', color: new Color(1, 0.9, 0.74), intensity: 0.65, range: cabin.zMax - cabin.zMin });
-  fill.setLocalPosition(0, cabin.height - 0.3, (cabin.zMin + cabin.zMax) / 2); root.addChild(fill);
-
-  const camera = new Entity('camera');
-  camera.addComponent('camera', { clearColor: new Color(0.62, 0.82, 0.98), fov: 70, nearClip: 0.03, farClip: 80 });
-  root.addChild(camera);
-  const shirt = material(hexRgb(player.shirt)), skin = material(hexRgb(player.skin));
-  // 1st-person arms: two sleeves low in the view, so the player sees their own body.
-  const fpArms = new Entity('fp-arms'), fpSides: Entity[] = [];
-  for (const side of [-1, 1]) {
-    const g = new Entity(side < 0 ? 'fp-left' : 'fp-right');
-    const sleeve = boxEntity('fp-sleeve', shirt, 0.07, 0.07, 0.26, false); sleeve.setLocalPosition(side * 0.24, -0.3, -0.34); sleeve.setLocalEulerAngles(14, -side * 10, 0); g.addChild(sleeve);
-    const hand = boxEntity('fp-hand', skin, 0.07, 0.07, 0.07, false); hand.setLocalPosition(side * 0.22, -0.27, -0.49); g.addChild(hand);
-    fpArms.addChild(g); fpSides.push(g);
-  }
-  camera.addChild(fpArms);
   return {
-    root, camera, light, fpArms, fpSides, fadeMaterials,
+    root, camera, light, fadeMaterials: models.fadeMaterials,
     setViewDistance(m) {
-      camera.camera!.farClip = m;
+      cc.farClip = m;
       app.scene.fog.type = FOG_LINEAR; app.scene.fog.start = m * HAZE_START; app.scene.fog.end = m;
       haze();
+    },
+    setRender(q) {
+      const l = light.light!;
+      l.castShadows = q.shadows; l.shadowResolution = q.shadowSize;
+      l.shadowType = q.postFx ? SHADOW_PCF5_32F : SHADOW_PCF3_32F;
+      if (q.postFx && !frame) {
+        frame = new CameraFrame(app, cc);
+        frame.rendering.toneMapping = TONEMAP_ACES; frame.rendering.samples = MSAA_SAMPLES;
+        frame.ssao.type = SSAOTYPE_LIGHTING; frame.ssao.radius = SSAO.radius; frame.ssao.intensity = SSAO.intensity;
+        frame.ssao.samples = SSAO.samples; frame.ssao.power = SSAO.power; frame.ssao.scale = SSAO.scale; frame.ssao.blurEnabled = true;
+        frame.update();
+      } else if (!q.postFx && frame) {
+        frame.ssao.type = SSAOTYPE_NONE; frame.destroy(); frame = null;
+        cc.toneMapping = TONEMAP_ACES; cc.gammaCorrection = GAMMA_SRGB;
+      }
+    },
+    setIbl(on) {
+      app.scene.envAtlas = on ? envAtlas : null;
+      app.scene.ambientLight = on ? new Color(0, 0, 0) : new Color(FLAT_AMBIENT[0], FLAT_AMBIENT[1], FLAT_AMBIENT[2]);
     },
     setMood(ambient, tint) {
       const [r, g, b] = hexRgb(tint);
       light01 = ambient; haze();
-      app.scene.ambientLight = new Color(0.66 * ambient, 0.63 * ambient, 0.6 * ambient);
-      light.light!.intensity = SUN_INTENSITY * ambient;
-      sky.emissive = new Color(r, g, b); sky.diffuse = new Color(r, g, b); sky.update();
+      app.scene.skyboxIntensity = AMBIENT * ambient;
+      light.light!.intensity = KEY.intensity * ambient;
+      sky.emissive = new Color(r, g, b); sky.update();
     },
     setSky(offset, rollDeg) {
       skyOffset.set(offset % 1, 0);
@@ -188,6 +193,6 @@ export function buildScene(app: Application, cabin: Cabin, player: Look): SceneH
       sky.emissiveMapRotation = rollDeg; sky.diffuseMapRotation = rollDeg;
       sky.update();
     },
-    breakWindow(part) { const e = windowEntities.get(part); if (e?.render) e.render.material = broken; },
+    breakWindow(part) { const e = models.windows.get(part); if (e?.render) e.render.meshInstances[0].material = broken; },
   };
 }

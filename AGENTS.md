@@ -32,7 +32,9 @@ If code and docs disagree, decide which one is right, fix the other, and say so 
 - **Art per Sprint (decided 2026-12-14, S0 NOTES).** There is no separate art Sprint: whatever a Sprint introduces is
   built in the PRD 11 look from the start (bright saturated cartoon low-poly, 2.5-head characters, chunky simple debris,
   stars and X eyes for knock-outs). A box placeholder is allowed only for something the Sprint does not introduce yet,
-  and ROADMAP names the Sprint that replaces it.
+  and ROADMAP names the Sprint that replaces it. The one exception is S9 (user request 2026-12-15): a look-only Sprint
+  that replaced the primitive-built characters, cabin and props with rigged models and bevelled meshes; third-party
+  assets and their licences are listed in [docs/ASSETS.md](docs/ASSETS.md).
 - **Performance.** Target: mid-to-upper range smartphones, 60 FPS goal, 30 FPS floor (NFR-01), with a three-step quality
   setting (low / mid / high).
 

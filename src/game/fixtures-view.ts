@@ -4,6 +4,7 @@
 import { Color, Entity, Mesh, MeshInstance, StandardMaterial, TorusGeometry, type Application } from 'playcanvas';
 import type { BinDoor } from '../sim/cabin';
 import { doorAngle, type BinsConfig } from '../sim/bins';
+import { hex, MeshBuilder, shadeRgb, vertexColorMaterial } from './mesh-kit';
 import { setOpacity } from './scene';
 import type { Puddles } from '../sim/liquid';
 
@@ -24,12 +25,6 @@ function mat(hex: string, gloss = 0.3, glow = 0): StandardMaterial {
   m.update();
   return m;
 }
-function box(name: string, m: StandardMaterial, sx: number, sy: number, sz: number): Entity {
-  const e = new Entity(name);
-  e.addComponent('render', { type: 'box', material: m, castShadows: false, receiveShadows: true });
-  e.setLocalScale(sx, sy, sz);
-  return e;
-}
 
 export interface FixturesView {
   /** doorT: seconds each door has been open (-1 closed); ring: where the situation highlight goes, vertical for a bin
@@ -42,16 +37,25 @@ export interface FixturesView {
 /** colors: puddle colour per liquid kind (Puddles.kind indexes it). */
 export function buildFixturesView(app: Application, doors: readonly BinDoor[], bins: BinsConfig, poolSize: number, colors: readonly string[]): FixturesView {
   const root = new Entity('fixtures'); app.root.addChild(root);
-  // Each door owns its materials so it can fade on its own.
-  const doorMats = doors.map(() => [mat(bins.doorColor, 0.45), mat(bins.handleColor, 0.5)]);
+  // Each door owns its material so it can fade on its own; one model per door size: a curved panel (bulging toward the
+  // aisle), a recessed latch with its handle, and a thin seam line at the bottom.
+  const doorMats = doors.map(() => vertexColorMaterial({ gloss: 0.45 }));
+  const doorCol = hex(bins.doorColor), handleCol = hex(bins.handleColor), meshes = new Map<string, Mesh>();
   const hinges = doors.map((d) => {
-    const [doorMat, handleMat] = doorMats[d.id];
-    const h = d.y1 - d.y0, len = d.z1 - d.z0;
+    const h = d.y1 - d.y0, len = d.z1 - d.z0, key = `${h.toFixed(3)}/${len.toFixed(3)}/${d.side}`;
+    let mesh = meshes.get(key);
+    if (!mesh) {
+      const b = new MeshBuilder(), out = -d.side;
+      b.at(0, -h / 2, 0).roundedBox(DOOR_T, h, len - LIP_T, doorCol, { radius: 0.02, shade: 0.12, bulge: { axis: out > 0 ? 'x' : '-x', amount: 0.025 } });
+      b.at(out * (DOOR_T / 2 + 0.012), -h + HANDLE.up, 0).roundedBox(0.012, HANDLE.h * 1.8, HANDLE.len * 1.25, shadeRgb(doorCol, 0.85), { radius: 0.01, shade: 0 });
+      b.at(out * (DOOR_T / 2 + HANDLE.w / 2 + 0.01), -h + HANDLE.up, 0).roundedBox(HANDLE.w, HANDLE.h, HANDLE.len, handleCol, { radius: 0.012, shade: 0.2 });
+      mesh = b.build(app.graphicsDevice); meshes.set(key, mesh);
+    }
     const hinge = new Entity(`bin-door-${d.id}`);
     hinge.setLocalPosition(d.x, d.y1, (d.z0 + d.z1) / 2);
-    const panel = box('panel', doorMat, DOOR_T, h, len - LIP_T); panel.setLocalPosition(0, -h / 2, 0); hinge.addChild(panel);
-    const handle = box('handle', handleMat, HANDLE.w, HANDLE.h, HANDLE.len); handle.setLocalPosition(-d.side * (DOOR_T / 2 + HANDLE.w / 2), -h + HANDLE.up, 0); hinge.addChild(handle);
-    root.addChild(hinge);
+    const panel = new Entity('panel');
+    panel.addComponent('render', { meshInstances: [new MeshInstance(mesh, doorMats[d.id])], castShadows: false, receiveShadows: true });
+    hinge.addChild(panel); root.addChild(hinge);
     return hinge;
   });
   const shown = new Float32Array(doors.length).fill(-1);
@@ -73,7 +77,7 @@ export function buildFixturesView(app: Application, doors: readonly BinDoor[], b
   ring.enabled = false; root.addChild(ring);
 
   return {
-    setDoorOpacity(k, a) { setOpacity(doorMats[k][0], a); setOpacity(doorMats[k][1], a); },
+    setDoorOpacity(k, a) { setOpacity(doorMats[k], a); },
     update(doorT, puddles, target, time) {
       for (let k = 0; k < hinges.length; k++) {
         const t = doorT[k];

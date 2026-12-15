@@ -5,6 +5,8 @@ import { box, type Box } from './geom';
 
 // How far an exit door's handle sits in from the wall (m).
 const EXIT_IN = 0.08;
+// The player starts this far in front of the rear space (m), in the aisle by the last rows.
+const SPAWN_IN = 1;
 export interface CabinConfig {
   aisleWidth: number; seatsPerSide: number; seatWidth: number; rows: number; seatPitch: number;
   seatDepth: number; seatHeight: number; backHeight: number; backThickness: number;
@@ -176,6 +178,6 @@ export function buildCabin(c: CabinConfig): Cabin {
   return {
     zMin, zMax, zones, fixtures, pilotSeats,
     parts, binDoors, binShelfY: by + BIN_SHELF_M, solids: parts.filter((p) => p.solid), cameraBlockers: parts.filter((p) => p.blocksCamera), faders: parts.filter((p) => p.fades),
-    halfWidth, length, height: h, spawn: { x: 0, z: length - c.rearSpace - 1, heading: 0 }, rowZ,
+    halfWidth, length, height: h, spawn: { x: 0, z: length - c.rearSpace - SPAWN_IN, heading: 0 }, rowZ,
   };
 }

@@ -1,6 +1,6 @@
 {
   "status": "PROVISIONAL",
-  "bannerSeconds": 2.4,
+  "bannerSeconds": 1.5,
   "events": {
     "emergencyLanding": { "name": "비상 착륙", "bonus": 5000, "ends": true, "seconds": 3.5 },
     "separation": { "name": "동체 분리", "bonus": 6000, "ends": true, "seconds": 4, "breaches": 3, "tilts": 1 },

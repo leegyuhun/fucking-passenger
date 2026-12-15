@@ -17,6 +17,9 @@ export const HUD_TEXT = Object.freeze({
 
 const ACTION_OF: Partial<Record<ButtonId, Action>> = { situation: 'situation', grab: 'grab', hit: 'hit', jump: 'jump', view: 'view' };
 
+/** Space between the control hint and the top of the button cluster (CSS px). */
+const HINT_GAP_PX = 10;
+
 export interface Hud {
   layout(l: ControlLayout): void;
   setView(m: ViewMode): void;
@@ -27,6 +30,8 @@ export interface Hud {
   showStick(on: boolean, ax: number, ay: number, kx: number, ky: number): void;
   toast(text: string): void;
   hideHint(): void;
+  /** Another card holds the screen (the guide, a banner): the hint steps aside until it is gone. */
+  setHintCovered(on: boolean): void;
   update(dt: number): void;
   dispose(): void;
 }
@@ -62,6 +67,9 @@ export function installHud(doc: Document, input: InputState, pc: boolean): Hud {
       const menu = doc.getElementById('settings-menu');
       if (menu) { const s = l.buttons.settings; menu.style.top = `${s.y + s.h + 8}px`; menu.style.right = `${l.width - s.x - s.w}px`; }
       if (!pc) hint.textContent = l.orientation === 'portrait' ? HUD_TEXT.hint : HUD_TEXT.hintLandscape;
+      // The hint sits low, clear of the middle of the view: above the button cluster in portrait, along the bottom
+      // edge between the stick and the cluster in landscape.
+      hint.style.bottom = `${l.orientation === 'portrait' ? l.height - l.buttons.hit.y + HINT_GAP_PX : l.height - l.buttons.jump.y - l.buttons.jump.h}px`;
     },
     setSituation(label) {
       const ready = label !== null;
@@ -78,6 +86,7 @@ export function installHud(doc: Document, input: InputState, pc: boolean): Hud {
     },
     toast(text) { toastEl.textContent = text; toastEl.hidden = false; toastLeft = 1.8; },
     hideHint() { if (!hintHidden) { hint.hidden = true; hintHidden = true; } },
+    setHintCovered(on) { if (!hintHidden && hint.hidden !== on) hint.hidden = on; },
     update(dt) { if (toastLeft > 0) { toastLeft -= dt; if (toastLeft <= 0) toastEl.hidden = true; } },
     dispose() { root.remove(); },
   };

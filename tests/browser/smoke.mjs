@@ -17,13 +17,15 @@ const check = (ok, name, detail = '') => { results.push({ ok, name }); console.l
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Checks before S7 run on the data's own start (`?start=data`: first weather and time of day, the passengers as placed);
-// the S7 checks open a random start.
+// the S7 checks open a random start. Every check renders light (`lite=1`: a small render resolution, no image-based
+// light; S9) so the software renderer keeps the frame rate the timings below were written for.
 async function open(viewport, touch, storage, random = false) {
   const ctx = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch, deviceScaleFactor: 1, storageState: storage });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  await page.goto(random ? url : `${url}${url.includes('?') ? '&' : '?'}start=data`);
+  const q = url.includes('?') ? '&' : '?';
+  await page.goto(random ? `${url}${q}lite=1` : `${url}${q}start=data&lite=1`);
   await page.waitForFunction(() => window.__fp && window.__fp.snapshot().frame > 5, null, { timeout: 30000 });
   return { ctx, page, snap: () => page.evaluate(() => window.__fp.snapshot()) };
 }
@@ -95,14 +97,15 @@ try {
     await tapButton(page, 'view'); await waitMode(page, 'third'); s = await snap();
     check(s.mode === 'third', 'landscape view button: back to 3rd person');
     await page.screenshot({ path: `${evidence}/landscape-3p.png` });
-    // Walk backward into the rear bulkhead in 3rd person: whatever the auto-follow does, the camera never leaves the cabin.
+    // Walk backward into a bulkhead in 3rd person: whatever the auto-follow does, the camera never leaves the plane (it
+    // may look through a doorway into the next zone).
     await page.setViewportSize({ width: 390, height: 844 }); await sleep(300);
     const cams = [];
     const watch = setInterval(() => { snap().then((v) => cams.push(v)).catch(() => {}); }, 100);
     await touchDrag(page, [90, 640], [90, 760], 3000, 4);
     clearInterval(watch); s = await snap(); cams.push(s);
-    const out = cams.filter((v) => v.mode === 'third' && !(Math.abs(v.camera.x) < v.cabin.halfWidth && v.camera.y > 0 && v.camera.y < v.cabin.height && v.camera.z > 0 && v.camera.z < v.cabin.length));
-    check(out.length === 0 && cams.some((v) => v.pulled), 'walking back to the rear wall: the camera is pulled in and never leaves the cabin', `${cams.length} samples, pulled ${cams.filter((v) => v.pulled).length}${out.length ? `, out ${JSON.stringify(out[0].camera)} player ${out[0].x.toFixed(2)},${out[0].z.toFixed(2)}` : ''}`);
+    const out = cams.filter((v) => v.mode === 'third' && !(Math.abs(v.camera.x) < v.cabin.halfWidth && v.camera.y > 0 && v.camera.y < v.cabin.height && v.camera.z > v.cabin.zMin && v.camera.z < v.cabin.zMax));
+    check(out.length === 0 && cams.some((v) => v.pulled), 'walking back into a bulkhead: the camera is pulled in and never leaves the plane', `${cams.length} samples, pulled ${cams.filter((v) => v.pulled).length}${out.length ? `, out ${JSON.stringify(out[0].camera)} player ${out[0].x.toFixed(2)},${out[0].z.toFixed(2)}` : ''}`);
     await page.screenshot({ path: `${evidence}/portrait-3p-rear-wall.png` });
     // Reload keeps the choice.
     await tapButton(page, 'view'); await waitMode(page, 'first');
@@ -144,6 +147,7 @@ try {
     await sleep(800);
     let s = await snap();
     check(s.objects.count > 10 && s.objects.targetType !== '', 'objects placed; something to grab right at the start', `${s.objects.count} objects, target ${s.objects.targetType}`);
+
     await page.screenshot({ path: `${evidence}/s1-start.png` });
     const t0 = s.objects.target, o0 = await page.evaluate((i) => window.__fp.object(i), t0);
     await tapButton(page, 'grab');
@@ -347,9 +351,12 @@ try {
     const { ctx, page, snap } = await open({ width: 390, height: 844 }, true, undefined, true);
     await page.evaluate(() => window.__fp.autoReplay(false));
     let s = await snap();
-    const startCard = await page.locator('#start-card').boundingBox();
-    check(s.start.missions.length === 3 && s.cards.start.includes('이번 판 미션') && startCard && startCard.y > (await page.locator('#tutorial').boundingBox()).y,
-      'a round starts with a start card: weather, time of day and three missions, under the guide card', `${s.start.weather} ${s.start.time} ${s.start.missions}`);
+    // One card at a time (S9): while the guide shows, the start card waits; skipping the guide brings it up.
+    check(s.cards.start === '' && await page.locator('#tutorial').isVisible(), 'one card at a time: the start card waits while the guide shows', `start "${s.cards.start}"`);
+    await page.click('#tutorial .tutorial-skip'); await sleep(600);
+    s = await snap();
+    check(s.start.missions.length === 3 && s.cards.start.includes('이번 판 미션'),
+      'a round starts with a start card: weather, time of day and three missions (after the guide)', `${s.start.weather} ${s.start.time} ${s.start.missions}`);
     await page.screenshot({ path: `${evidence}/s7-start.png` });
     await page.evaluate(() => window.__fp.setMissions(['slide', 'pets', 'parachute']));
     // The exit at the front of the exit row.

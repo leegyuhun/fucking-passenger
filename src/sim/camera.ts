@@ -18,7 +18,13 @@ export interface CameraConfig {
   firstPerson: { eyeHeight: number; eyeForward: number; fovOptions: number[]; fovDefault: number };
   thirdPerson: {
     portrait: ThirdPersonShape; landscape: ThirdPersonShape; fovDeg: number; pivotHeight: number;
-    wallMargin: number; minDistance: number; fadeOpacity: number; fadeSeconds: number;
+    /** nearFade (S9): anything this close to the camera fades (m), so the camera never sits inside a seat, a bin or a
+     *  passenger and fills the screen with one colour. */
+    /** peopleNearFade (S9): a passenger this close to the camera fades (m): a seated head right under the camera
+     *  would otherwise fill the bottom of the view. */
+    /** peopleClearance (S9): a passenger closer than this (m, past its own size) to the line from the camera to the
+     *  player also fades; the narrow portrait view makes a head beside that line look huge. */
+    wallMargin: number; nearFade: number; peopleNearFade: number; peopleClearance: number; minDistance: number; fadeOpacity: number; fadeSeconds: number;
     avatarFadeStart: number; avatarFadeEnd: number; followRate: number; followDelaySeconds: number;
   };
 }
@@ -96,13 +102,13 @@ export function thirdPersonPose(b: Body, look: Look, o: Orientation, cfg: Camera
 }
 
 /** Marks (1) every fading part that hides the player from the camera: crossed by the line from the camera to the
- *  player's head or chest, or containing the camera. With a `focus` (the thing the player can grab or is holding),
+ *  player's head or chest, or within nearFade of the camera. With a `focus` (the thing the player can grab or is holding),
  *  parts hiding it are marked too. `out` is indexed by part id. */
 export function markOccluders(cam: CameraPose, b: Body, cfg: CameraConfig, faders: readonly Pick<CabinPart, 'id' | 'box'>[], out: Uint8Array, focus: Vec3 | null = null): void {
   out.fill(0);
   const headY = b.y + cfg.thirdPerson.pivotHeight, chestY = b.y + cfg.thirdPerson.pivotHeight * 0.6;
   for (const p of faders) {
-    if (pointInBox(cam.x, cam.y, cam.z, p.box, 0.05)
+    if (pointInBox(cam.x, cam.y, cam.z, p.box, cfg.thirdPerson.nearFade)
       || segmentBox(cam.x, cam.y, cam.z, b.x, headY, b.z, p.box) >= 0
       || segmentBox(cam.x, cam.y, cam.z, b.x, chestY, b.z, p.box) >= 0
       || (focus !== null && segmentBox(cam.x, cam.y, cam.z, focus.x, focus.y, focus.z, p.box) >= 0)) out[p.id] = 1;

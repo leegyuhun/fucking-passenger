@@ -66,11 +66,14 @@ that in place a new object, NPC, mission or event works by adding data only (NFR
 | `src/sim/input.ts` | floating stick, keys, presses, look drag, reset |
 | `src/sim/layout.ts` | portrait / landscape control layout |
 | `src/sim/tutorial.ts` | guide steps and card flow |
-| `src/sim/quality.ts` | three quality levels (pixel ratio, shadows, debris time and count) |
+| `src/sim/quality.ts` | three quality levels (pixel ratio, shadows and their map size, SSAO + MSAA, debris time and count, view distance) |
 | `src/sim/objects.ts` | tags, object types (parts, collider, break pieces), placements on seats / floor / aisle (S1) |
 | `src/sim/interact.ts` | grab / hit target pick, throw velocity and arc preview, punch impulse, break test, hold point, arm swing (S1) |
 | `src/sim/debris.ts` | physics settings type, debris piece slot, scale over life, burst velocity (S1) |
-| `src/sim/character.ts` | the 2.5-head character: part sizes and masses, pose → six part transforms, ragdoll joints, walk / seat / panic poses, get-up blend (S2) |
+| `src/sim/character.ts` | the 2.5-head character: part sizes and masses, pose → six part transforms, ragdoll joints, walk / seat / panic poses, get-up blend (S2); looks (model, width, hat, shirt) and animation settings (S9) |
+| `src/sim/rig.ts` | joints (one rotation per part) → the six part transforms; model-frame clip keys → joints; clip sampling and masked mixing; how the model's bone meshes are fitted to the part sizes (S9) |
+| `src/sim/animator.ts` | per character: idle / walk–run / sit / jump / fall with cross-fades, carry overlay, punch and throw moves, seated hands on the lap (S9) |
+| `src/sim/card-slot.ts` | one card at a time: banner, then the guide, then the start card (S9) |
 | `src/sim/npc.ts` | passengers: types, placement, noise field, state machine (calm, surprised, panic, out, up), walking back to the seat, strolls, knock-out rules (S2, S3) |
 | `src/sim/rules.ts` | the rules engine: verbs, `trigger + tag → effects` lookup, the situation verb for a set of tags (S3) |
 | `src/sim/liquid.ts` | puddle pool (spread, slippery, dry), slip test, slip velocity and tumble (S3) |
@@ -88,12 +91,15 @@ that in place a new object, NPC, mission or event works by adding data only (NFR
 | `src/physics/groups.ts` | collision groups and collider owners |
 | `src/save/schema.ts` | save v1, migrations, strict parse |
 | `src/game/run.ts` | wires everything; the frame loop |
-| `src/game/scene.ts` | placeholder cabin meshes, lights, camera, 1st-person arms, opacity |
-| `src/game/character-view.ts` | the character model (player and passengers): parts, face per state, X eyes, circling stars, fading (S2) |
+| `src/game/scene.ts` | lighting (procedural IBL, key light with soft shadows, fill), ACES + sRGB camera, SSAO / MSAA frame per quality, haze, sky, windows, opacity (S9) |
+| `src/game/mesh-kit.ts` | vertex-coloured procedural models: bevelled boxes with bulge, frames, lathes, cylinders, cones, spheres, capsules (S9) |
+| `src/game/cabin-models.ts` | the cabin from its parts: carpet with runner, ceiling panels and coves, walls, windows with frame and blind, seats with cushions, headrests and trays, bins, galley, toilets, cockpit (S9) |
+| `src/game/character-models.ts` | loads the Kenney character models and clips (docs/ASSETS.md), fits each model to the part sizes, recolours shirts, instantiates (S9) |
+| `src/game/character-view.ts` | a character on screen (player and passengers): bones from the part transforms, body width, pilot cap, face marks per state, X eyes, circling stars, fading (S2, S9); the 1st-person arms |
 | `src/game/objects-view.ts` | object models from their parts, debris pool entities, grab marker, throw-arc dots, liquid shown or not (S1, S3) |
 | `src/game/fixtures-view.ts` | bin doors (hinged, swinging up, fading in 3rd person), puddle pool, the situation ring (S3) |
 | `src/game/plane-view.ts` | cockpit screens, autopilot light, yokes leaning with the roll, galley oven, toilet lids, cargo net, oxygen masks (S5) |
-| `src/game/round-cards.ts` | the start card and the mission / big-event banner (S7) |
+| `src/game/round-cards.ts` | the start card (folds into the score pill's mission count) and the small mission / big-event banner (S7, S9) |
 | `src/game/result-screen.ts` | the round's result card and "한 판 더" (S6) |
 | `src/game/score-hud.ts` | score pill with the round clock and the suppression gauge (S6), combo bar, pooled score pop-ups, replay letterbox and tag (S4) |
 | `src/game/sfx.ts` | WebAudio tones: a score blip rising with the combo, a crash; starts on the first touch or key (S4) |

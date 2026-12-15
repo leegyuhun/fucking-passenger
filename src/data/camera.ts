@@ -15,7 +15,7 @@ export function validateCamera(v: unknown): CameraConfig {
   const d = obj(o.defaults, `${L}.defaults`, ['portrait', 'landscape']);
   const look = obj(o.look, `${L}.look`, ['pitchMinDeg', 'pitchMaxDeg']);
   const f = obj(o.firstPerson, `${L}.firstPerson`, ['eyeHeight', 'eyeForward', 'fovOptions', 'fovDefault']);
-  const t: Obj = obj(o.thirdPerson, `${L}.thirdPerson`, ['portrait', 'landscape', 'fovDeg', 'pivotHeight', 'wallMargin', 'minDistance', 'fadeOpacity', 'fadeSeconds', 'avatarFadeStart', 'avatarFadeEnd', 'followRate', 'followDelaySeconds']);
+  const t: Obj = obj(o.thirdPerson, `${L}.thirdPerson`, ['portrait', 'landscape', 'fovDeg', 'pivotHeight', 'wallMargin', 'nearFade', 'peopleNearFade', 'peopleClearance', 'minDistance', 'fadeOpacity', 'fadeSeconds', 'avatarFadeStart', 'avatarFadeEnd', 'followRate', 'followDelaySeconds']);
   const fov = f.fovOptions;
   if (!Array.isArray(fov) || fov.length < 1 || !fov.every((x) => typeof x === 'number' && Number.isFinite(x) && x >= 50 && x <= 110)) throw new DataError(`${L}.firstPerson.fovOptions: expected numbers 50..110`);
   const fovDefault = num(f, 'fovDefault', `${L}.firstPerson`, 50, 110);
@@ -27,7 +27,7 @@ export function validateCamera(v: unknown): CameraConfig {
     firstPerson: { eyeHeight: num(f, 'eyeHeight', `${L}.firstPerson`, 0.5, 2.5), eyeForward: num(f, 'eyeForward', `${L}.firstPerson`, 0, 0.5), fovOptions: fov as number[], fovDefault },
     thirdPerson: {
       portrait: shape(t.portrait, `${T}.portrait`), landscape: shape(t.landscape, `${T}.landscape`), fovDeg: num(t, 'fovDeg', T, 40, 110),
-      pivotHeight: num(t, 'pivotHeight', T, 0.3, 2.5), wallMargin: num(t, 'wallMargin', T, 0, 1), minDistance: num(t, 'minDistance', T, 0.05, 3),
+      pivotHeight: num(t, 'pivotHeight', T, 0.3, 2.5), wallMargin: num(t, 'wallMargin', T, 0, 1), nearFade: num(t, 'nearFade', T, 0, 2), peopleNearFade: num(t, 'peopleNearFade', T, 0, 3), peopleClearance: num(t, 'peopleClearance', T, 0, 1.5), minDistance: num(t, 'minDistance', T, 0.05, 3),
       fadeOpacity: num(t, 'fadeOpacity', T, 0, 1), fadeSeconds: num(t, 'fadeSeconds', T, 0.01, 2),
       avatarFadeStart: num(t, 'avatarFadeStart', T, 0, 5), avatarFadeEnd: num(t, 'avatarFadeEnd', T, 0, 5),
       followRate: num(t, 'followRate', T, 0, 20), followDelaySeconds: num(t, 'followDelaySeconds', T, 0, 30),

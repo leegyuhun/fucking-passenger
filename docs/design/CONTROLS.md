@@ -8,8 +8,8 @@ Current behaviour (S0, S1) and the rules later Sprints keep. Numbers live in `da
 
 | | 1st person | 3rd person |
 |---|---|---|
-| Camera | at the eyes (`firstPerson.eyeHeight`), looks where the player looks | behind and above the character on an orbit (`thirdPerson.<orientation>.distance`, `pitchDeg`), over the right shoulder (`shoulder`, S1: the big head no longer hides what is right in front), aimed a little above it (`lookLiftDeg`) so the character stands low on screen with the way ahead visible |
-| Body | head hidden; own arms (sleeves and hands) low in view; legs and torso visible when looking down | whole 2.5-head character |
+| Camera | at the eyes (`firstPerson.eyeHeight`), looks where the player looks | behind and above the character on an orbit (`thirdPerson.<orientation>.distance`, `pitchDeg`), over the right shoulder (`shoulder`, S1: the big head no longer hides what is right in front), aimed a little above it (`lookLiftDeg`) so the character stands low on screen with the way ahead visible. S9: far enough back (4.4 m portrait, 4.2 m landscape, a shallow pitch under the 2.4 m ceiling) that the character takes at most a third of the screen height |
+| Body | head hidden; own arms (the player's model, drawn smaller this close to the eye) at the bottom corners, reaching forward for a punch or a throw, lifted while carrying | whole character, animated (idle, walk / run by speed, jump, fall, carry, punch, throw) |
 | Heading | the body faces the look direction | the body turns toward where it walks; after `followDelaySeconds` without a manual look, while moving, the camera swings behind it (`followRate`) |
 | FOV | player setting (`fovOptions`, default `fovDefault`) | fixed `thirdPerson.fovDeg` |
 
@@ -21,14 +21,17 @@ Current behaviour (S0, S1) and the rules later Sprints keep. Numbers live in `da
   against the walls, bulkheads, floor and ceiling grown by `wallMargin`; the camera stops at the first hit, never closer
   than `minDistance`. Closer than `avatarFadeStart` the character fades, fully hidden at `avatarFadeEnd`.
 - **See-through (3rd person):** seats, seat backs and bins between the camera and the character's head or chest, or
-  between the camera and the grab target / held object (S1), or containing the camera, fade to `fadeOpacity` over `fadeSeconds` and come back the same way. Which parts block and which
-  fade is a flag per cabin part (`src/sim/cabin.ts`): structure blocks, furniture fades.
+  between the camera and the grab target / held object (S1), or within `nearFade` of the camera (S9: the camera never sits inside one and fills the screen with one colour), fade to `fadeOpacity` over `fadeSeconds` and come back the same way. Which parts block and which
+  fade is a flag per cabin part (`src/sim/cabin.ts`): structure blocks, furniture fades. Passengers within `peopleClearance` of the line from the camera to the character (the narrow
+  portrait view makes a head beside it look huge) or within `peopleNearFade` of the camera fade the same way; a loose object near the camera is hidden.
 
 ## Touch layout (PRD 6.2)
 
 Computed by `controlLayout(width, height, safeArea, controls)`; every button at least `minTouchPx` (44), inside the safe
 area, none overlapping (tested on 360×640 up to 1280×720 in both orientations). Turning the phone only re-runs the
-layout: the game keeps running, the view does not change.
+layout: the game keeps running, the view does not change. S9: the layout uses the visible part of the page (a mobile
+toolbar can cover the bottom) and keeps at least `minBottomInsetPx` under the bottom row even when the browser reports
+no safe-area inset, so the jump button is never cut at the edge.
 
 ```
 Portrait (one hand)                    Landscape (two hands)
@@ -172,8 +175,10 @@ Portrait (one hand)                    Landscape (two hands)
 
 ## Start, missions and big events (S7)
 
-- **Start card** for a few seconds at the start (under the guide card): the weather and time of day, and the round's
-  three missions. Night dims the cabin and puts more passengers to sleep; bumpy weather and storms bring turbulence
+- **Start card** for `cardSeconds` (3 s): the weather and time of day, and the round's three missions; then it folds
+  into the score pill's mission count. **One card at a time (S9):** a banner first, then the guide, then the start
+  card, which waits (its time does not run) while the guide or a banner shows. The control hint steps aside while the
+  guide or a banner shows. Banners are small, sit under the top row (never mid-screen) and last `bannerSeconds` (1.5 s). Night dims the cabin and puts more passengers to sleep; bumpy weather and storms bring turbulence
   more often and harder. The score pill counts missions done ("미션 1/3"); a finished mission shows a banner and its
   bonus.
 - **Big events** (each once a round, a banner and a bonus):
@@ -195,7 +200,8 @@ The settings menu's 화질 switch (낮음 / 보통 / 높음) changes only how th
 | | 낮음 | 보통 | 높음 |
 |---|---|---|---|
 | pixel ratio (max) | 1 | 1.5 | 2 |
-| shadows | off | off | on |
+| shadows (soft, PCF) | off | on, 1024 px | on, 2048 px |
+| SSAO + 4× MSAA (post frame) | off | off | on |
 | debris lifetime / count | 3 s / 20 | 5 s / 40 | 8 s / 64 |
 | ragdolls simulated at once | 4 | 7 | 12 |
 | view distance (then a warm haze) | 10 m | 15 m | 40 m |

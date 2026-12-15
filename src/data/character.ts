@@ -1,5 +1,5 @@
 import raw from '../../data/character.json';
-import { HAIR_STYLES, type CharacterConfig, type Look } from '../sim/character';
+import { CHARACTER_MODELS, HATS, LOOK_WIDTH, type AnimationConfig, type CharacterConfig, type Look } from '../sim/character';
 import { DataError, num, obj, oneOf, status, str, type Obj } from './check';
 
 const COLOR = /^#[0-9a-f]{6}$/;
@@ -9,14 +9,24 @@ const color = (x: Obj, k: string, l: string): string => {
   return c;
 };
 
-/** A look: skin, hair, shirt and pants colours plus a hair style (shared with data/npcs.json). */
+/** A look: model, body width, hat and shirt colour (null: the model's own) (shared with data/npcs.json). */
 export function look(v: unknown, l: string): Look {
-  const x = obj(v, l, ['skin', 'hair', 'shirt', 'pants', 'hairStyle']);
-  return { skin: color(x, 'skin', l), hair: color(x, 'hair', l), shirt: color(x, 'shirt', l), pants: color(x, 'pants', l), hairStyle: oneOf(x, 'hairStyle', l, HAIR_STYLES) };
+  const x = obj(v, l, ['model', 'width', 'hat', 'shirt']);
+  return { model: oneOf(x, 'model', l, CHARACTER_MODELS), width: num(x, 'width', l, LOOK_WIDTH.min, LOOK_WIDTH.max), hat: oneOf(x, 'hat', l, HATS), shirt: x.shirt === null ? null : color(x, 'shirt', l) };
+}
+
+const CLIP_KEYS = ['idle', 'walk', 'run', 'sit', 'jump', 'fall', 'punch', 'throw', 'hold'] as const;
+function animation(v: unknown, l: string): AnimationConfig {
+  const x = obj(v, l, ['clips', 'walkSpeed', 'runSpeed', 'runFrom', 'blendSeconds', 'liftScale']);
+  const cl = `${l}.clips`, c = obj(x.clips, cl, [...CLIP_KEYS]);
+  const clips = Object.fromEntries(CLIP_KEYS.map((k) => [k, str(c, k, cl)])) as AnimationConfig['clips'];
+  const walkSpeed = num(x, 'walkSpeed', l, 0.2, 5), runSpeed = num(x, 'runSpeed', l, 0.5, 10), runFrom = num(x, 'runFrom', l, 0.2, 10);
+  if (!(walkSpeed < runFrom && runFrom <= runSpeed)) throw new DataError(`${l}: expected walkSpeed < runFrom <= runSpeed`);
+  return { clips, walkSpeed, runSpeed, runFrom, blendSeconds: num(x, 'blendSeconds', l, 0, 1), liftScale: num(x, 'liftScale', l, 0, 5) };
 }
 
 export function validateCharacter(v: unknown): CharacterConfig {
-  const L = 'character', o = obj(v, L, ['status', 'headRadius', 'neckGap', 'torso', 'arm', 'leg', 'mass', 'massShare', 'walk', 'seatedLegDeg', 'player']);
+  const L = 'character', o = obj(v, L, ['status', 'headRadius', 'neckGap', 'torso', 'arm', 'leg', 'mass', 'massShare', 'walk', 'seatedLegDeg', 'player', 'animation']);
   status(o, L);
   const tl = `${L}.torso`, t = obj(o.torso, tl, ['width', 'height', 'depth']);
   const al = `${L}.arm`, a = obj(o.arm, al, ['length', 'radius']);
@@ -34,7 +44,7 @@ export function validateCharacter(v: unknown): CharacterConfig {
     torso: { width: num(t, 'width', tl, 0.1, 1.5), height: num(t, 'height', tl, 0.1, 1.5), depth: num(t, 'depth', tl, 0.05, 1) },
     arm, leg, mass: num(o, 'mass', L, 5, 200), massShare,
     walk: { strideDeg: num(w, 'strideDeg', wl, 0, 80), cyclesPerMeter: num(w, 'cyclesPerMeter', wl, 0.1, 5), armSwingDeg: num(w, 'armSwingDeg', wl, 0, 80) },
-    seatedLegDeg: num(o, 'seatedLegDeg', L, 0, 120), player: look(o.player, `${L}.player`),
+    seatedLegDeg: num(o, 'seatedLegDeg', L, 0, 120), player: look(o.player, `${L}.player`), animation: animation(o.animation, `${L}.animation`),
   };
 }
 export const characterConfig = validateCharacter(raw);

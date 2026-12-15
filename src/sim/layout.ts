@@ -8,7 +8,9 @@ export interface Rect { x: number; y: number; w: number; h: number }
 export interface Insets { top: number; right: number; bottom: number; left: number }
 export interface ClusterShape { situationPx: number; actionPx: number; gapPx: number }
 export interface ControlsConfig {
-  minTouchPx: number; edgePx: number; topButtonPx: number;
+  /** minBottomInsetPx (S9): the bottom row keeps at least this much room under it even where the browser reports no
+   *  safe-area inset (a gesture bar, a browser toolbar sliding in), so no button is ever cut at the edge. */
+  minTouchPx: number; edgePx: number; minBottomInsetPx: number; topButtonPx: number;
   portrait: ClusterShape & { stickTopFraction: number; stickRightFraction: number; lookBottomFraction: number };
   landscape: ClusterShape & { stickTopFraction: number; stickRightFraction: number };
 }
@@ -32,7 +34,7 @@ export const overlaps = (a: Rect, b: Rect): boolean => a.x < b.x + b.w && b.x < 
 export function controlLayout(width: number, height: number, safe: Insets, cfg: ControlsConfig): ControlLayout {
   const o = orientationOf(width, height), shape = cfg[o], e = cfg.edgePx;
   const S = Math.max(cfg.minTouchPx, shape.situationPx), A = Math.max(cfg.minTouchPx, shape.actionPx), g = shape.gapPx, T = Math.max(cfg.minTouchPx, cfg.topButtonPx);
-  const right = width - safe.right - e, bottom = height - safe.bottom - e, top = safe.top + e;
+  const right = width - safe.right - e, bottom = height - Math.max(safe.bottom, cfg.minBottomInsetPx) - e, top = safe.top + e;
   // Bottom-right cluster:   [hit][grab]
   //                         [jump][ SITUATION ]
   const situation = rect(right - S, bottom - S, S, S);

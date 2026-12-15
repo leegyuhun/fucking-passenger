@@ -2,6 +2,7 @@
   "status": "PROVISIONAL",
   "minTouchPx": 44,
   "edgePx": 16,
+  "minBottomInsetPx": 12,
   "topButtonPx": 44,
   "portrait": { "situationPx": 88, "actionPx": 58, "gapPx": 10, "stickTopFraction": 0.5, "stickRightFraction": 0.55, "lookBottomFraction": 0.48 },
   "landscape": { "situationPx": 80, "actionPx": 54, "gapPx": 10, "stickTopFraction": 0.35, "stickRightFraction": 0.45 }

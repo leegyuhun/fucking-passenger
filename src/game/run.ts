@@ -14,7 +14,9 @@ import { controlLayout, type ControlLayout, type Insets } from '../sim/layout';
 import { newBody, stepBody, wishFromInput } from '../sim/movement';
 import { hitDeltaV, hitImpulse, hitImpulseScale, holdPoint, pickTarget, swing, throwArc, throwPitch, throwVelocity } from '../sim/interact';
 import { halfHeight, placeObjects, reachRadius } from '../sim/objects';
-import { blendParts, characterReach, flail, newPose as newBodyPose, PART_COUNT, poseParts, seatPose, standPose, startle } from '../sim/character';
+import { blendParts, characterReach, flail, HEAD, hipHeight, newPose as newBodyPose, PART_COUNT, seatPose, standPose, startle } from '../sim/character';
+import { ARMS_MASK, JOINT_FLOATS, jointsFromPose, mixJoints, partsFromJoints } from '../sim/rig';
+import { Animator, clipSet } from '../sim/animator';
 import { cockpitGeometry, planeGeometry, flying, inSeat, faceOf, knockOut, NoiseField, npcGeometry, NPC_GET_UP, placeNpcs, punchKnock, pushOutOfNpcs, standUpAt, updateNpc, type NoiseKind } from '../sim/npc';
 import { BROKEN, EV_BREAK, EV_GONE, EV_KNOCKOUT, EV_LAND, initPhysics, PhysicsWorld, RESTING } from '../physics/world';
 import { RuleBook, situationLabel, type Rule, type Verb } from '../sim/rules';
@@ -45,11 +47,12 @@ import { missionsConfig } from '../data/missions';
 import { BigEvents, type BigEvent } from '../sim/events';
 import { eventsConfig } from '../data/events';
 import { CARD_TEXT, installRoundCards } from './round-cards';
+import { topCard } from '../sim/card-slot';
 import { installResultScreen } from './result-screen';
 import { Vec3 as PcVec3 } from 'playcanvas';
 import type { Part } from '../sim/objects';
 import type { Face } from '../sim/npc';
-import { nextOption, nextQuality } from '../sim/quality';
+import { nextOption, nextQuality, type QualityLevel } from '../sim/quality';
 import { cabinConfig } from '../data/cabin';
 import { characterConfig as cc } from '../data/character';
 import { npcsConfig } from '../data/npcs';
@@ -65,7 +68,8 @@ import { tutorialConfig } from '../data/tutorial';
 import { browserStore, buildChannel, defaultSave, openSave, rememberTutorial, requestRestart, tutorialSeen, writeSave } from './save-store';
 import { buildScene, setOpacity } from './scene';
 import { buildObjectsView } from './objects-view';
-import { buildCharacter, fadeCharacter } from './character-view';
+import { buildCharacter, buildFpArms, fadeCharacter } from './character-view';
+import { loadCharacters } from './character-models';
 import { installHud, HUD_TEXT } from './hud';
 import { installDomInput } from './input-dom';
 import { installSettingsMenu } from './settings-menu';
@@ -73,7 +77,13 @@ import { installTutorialCard } from './tutorial-card';
 
 const DEG = 180 / Math.PI, RAD = Math.PI / 180;
 // Arm poses (degrees forward from hanging, metres for the 1st-person arms): presentation only.
-const ARM_HOLD_DEG = 70, ARM_PUNCH_DEG = 95, ARM_THROW_DEG = 140, FP_PUNCH_M = 0.2, FP_HOLD_UP_M = 0.06, FP_THROW_M = 0.16;
+// 1st-person arms (m): how far a punch and a throw push the right arm, how far holding lifts and pushes both.
+const FP_PUNCH_M = 0.3, FP_HOLD_UP_M = 0.12, FP_HOLD_REACH_M = 0.1, FP_THROW_M = 0.25;
+// Animation (S9): below this speed (m/s) the player stands; passengers start their steps this far apart (cycles);
+// a sleeping passenger's head nods forward this far (radians).
+// Checks only: the render resolution of `?lite=1`.
+const LITE_PIXEL_RATIO = 0.35;
+const MIN_WALK_SPEED = 0.15, ANIM_PHASE_STEP = 0.37, SLEEP_NOD = 0.35;
 // A thrown passenger tumbles slower than a thrown object (share of throw.spin).
 const PASSENGER_SPIN = 0.5;
 // Panicking passengers run to this far from the end walls (m); standing passengers keep the player this far out.
@@ -142,10 +152,16 @@ function safeInsets(doc: Document): Insets {
 
 export async function runGame(app: Application, canvas: HTMLCanvasElement): Promise<void> {
   await initPhysics();
-  const doc = document, cabin = buildCabin(cabinConfig), scene = buildScene(app, cabin, cc.player);
+  const doc = document, cabin = buildCabin(cabinConfig), scene = buildScene(app, cabin, cabinConfig);
+  // Character models and their clips (S9): loaded once for every look the round can use.
+  const characters = await loadCharacters(app, cc, [cc.player, ...npcsConfig.looks]), clips = clipSet(cc.animation, characters.clips);
   // The round's start (S7): weather, time of day, the passenger mix and three missions, from a clock seed.
   // Checks only: `?start=data` keeps the data's own start (first weather and time of day, the passengers as placed).
   const dataStart = new URLSearchParams(location.search).get('start') === 'data';
+  // Checks only (S9): `?lite=1` renders at a small resolution without image-based light, so the browser checks in a
+  // software renderer keep their frame rate. Only the picture changes.
+  const lite = new URLSearchParams(location.search).get('lite') === '1';
+  if (lite) scene.setIbl(false);
   const startRng = new Rng(Date.now() + START_SEED_OFFSET), start = rollStart(startConfig, missionsConfig, startRng);
   if (dataStart) { start.weather = startConfig.weather[0]; start.time = startConfig.time[0]; }
   const npcSetup = dataStart ? npcsConfig : { ...npcsConfig, placements: mixPlacements(npcsConfig.placements, start.time.mix, startRng) };
@@ -196,7 +212,7 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
   const stats = newStats();
   let missions = new MissionTracker(start.missions);
   const doneNow: number[] = [], bigEvents = new BigEvents(eventsConfig);
-  const cards = installRoundCards(document);
+  const cards = installRoundCards(document, () => document.querySelector<HTMLElement>('#score .goals'));
   let animalsOut = 0, cagesOpened = 0, gaugePeak = 0, tiltCount = 0, breachCount = 0, fireOn = false, eventEnd: BigEvent | null = null;
   const animalT = new Float32Array(placed.length), slide = { on: false, t: 0, x: 0, z: 0 };
   let moveSolids: readonly { box: Box }[] = cabin.solids;
@@ -217,9 +233,15 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
   const replay = { active: false, t: 0, end: 0, angle: 0, x: 0, y: 0, z: 0, pending: false, speed: 1, buf: null as ReplayBuffer | null, label: '' };
   // Throw arcs and the hold point also stop at closed bin doors (rebuilt when one opens).
   let solids: readonly { box: Box }[] = [...cabin.solids, ...doors];
-  const playerView = buildCharacter(app, scene.root, cc, cc.player, 'player', true);
+  const playerView = buildCharacter(app, scene.root, characters, cc, cc.player, 'player');
   // Passengers own their materials so one hiding the player can turn see-through on its own.
-  const npcViews = npcs.map((n) => buildCharacter(app, scene.root, cc, npcsConfig.looks[n.look], `passenger-${n.id}`, true));
+  const npcViews = npcs.map((n) => buildCharacter(app, scene.root, characters, cc, npcsConfig.looks[n.look], `passenger-${n.id}`));
+  const fpArms = buildFpArms(characters, cc, cc.player, scene.camera);
+  // Animation (S9): one animator per character; passengers start at different points of their step.
+  const playerAnim = new Animator(clips, cc.animation), npcAnims = npcs.map((n) => new Animator(clips, cc.animation, (n.id * ANIM_PHASE_STEP) % 1));
+  const lastStride = new Float32Array(npcs.length), armsJ = new Float32Array(JOINT_FLOATS);
+  for (const a of npcAnims) a.update(0, 'idle', 0, false);
+  playerAnim.update(0, 'idle', 0, false);
   const npcAlpha = new Float32Array(npcs.length).fill(1);
   // Slipping: where each passenger was last frame (their walking speed) and how long they cannot slip again.
   const lastX = new Float32Array(npcs.length), lastZ = new Float32Array(npcs.length), slipGrace = new Float32Array(npcs.length);
@@ -271,8 +293,8 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
 
   const applyQuality = () => {
     const q = qualityConfig.levels[prefs.quality];
-    app.graphicsDevice.maxPixelRatio = Math.min(window.devicePixelRatio || 1, q.pixelRatio);
-    if (scene.light.light) scene.light.light.castShadows = q.shadows;
+    app.graphicsDevice.maxPixelRatio = lite ? LITE_PIXEL_RATIO : Math.min(window.devicePixelRatio || 1, q.pixelRatio);
+    scene.setRender({ shadows: q.shadows, shadowSize: q.shadowSize, postFx: q.postFx });
     objectsView.setShadows(q.shadows);
     playerView.setShadows(q.shadows); for (const v of npcViews) v.setShadows(q.shadows);
     world.setDebris(q.debrisSeconds, q.debrisMax);
@@ -299,12 +321,15 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
   });
   const relayout = () => {
     app.resizeCanvas(innerWidth, innerHeight);
-    orientation = orientationOf(innerWidth, innerHeight);
-    layout = controlLayout(innerWidth, innerHeight, safeInsets(doc), controlsConfig);
+    // The controls follow the part of the page that is actually visible (a mobile toolbar can cover the bottom).
+    const vw = visualViewport?.width ?? innerWidth, vh = Math.min(innerHeight, visualViewport?.height ?? innerHeight);
+    orientation = orientationOf(vw, vh);
+    layout = controlLayout(vw, vh, safeInsets(doc), controlsConfig);
     hud.layout(layout);
   };
   relayout();
   addEventListener('resize', relayout);
+  visualViewport?.addEventListener('resize', relayout);
   screen.orientation?.addEventListener?.('change', relayout);
 
   let frame = 0, avatarAlpha = 1, fadedCount = 0, stride = 0;
@@ -386,8 +411,8 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
     puddles.step(dt);
     fadePassengers(dt);
     fadeCharacter(playerView, mode === 'third' ? avatarAlpha : 1);
-    posePlayer(wish.magnitude);
-    scene.fpArms.enabled = mode === 'first';
+    posePlayer(dt, dt > 0 ? moved / dt : 0);
+    fpArms.root.enabled = mode === 'first';
     cam.setLocalPosition(pose.x, pose.y, pose.z);
     // The camera leans with part of the roll; turbulence shakes it (unless shake is off in the settings).
     const shake = prefs.shake ? 1 : 0;
@@ -398,7 +423,7 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
     world.advance(dt);
     for (const n of npcs) npcViews[n.id].setParts(people.partPos, people.partRot, n.id * PART_COUNT);
     const showMarker = markerAt();
-    objectsView.update(world, showMarker, marker.x, marker.y, marker.z, arc, arcCount, time, pose);
+    objectsView.update(world, showMarker, marker.x, marker.y, marker.z, arc, arcCount, time, pose, mode === 'third' ? cameraConfig.thirdPerson.nearFade : 0);
     for (let k = 0; k < doorT.length; k++) if (doorT[k] >= 0) doorT[k] += dt;
     fixtures.update(doorT, puddles, ringAt(), time);
     if (masksT >= 0) masksT += dt;
@@ -477,7 +502,7 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
       if (ending.t >= roundConfig.blanket.seconds + BLANKET_HOLD_SECONDS) { planeView.setBlanket(0, 0, -1); ending.phase = 'highlights'; ending.slots = picker.order(); ending.next = 0; nextHighlight(); }
     }
     takePress(input, 'situation');
-    scoreHud.update(dt); hud.update(dt); cards.update(dt);
+    scoreHud.update(dt); hud.update(dt); updateCards(dt);
   }
   /** Plays the next kept highlight, best first; after the last, the result screen. */
   function nextHighlight(): void {
@@ -589,7 +614,16 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
       cards.banner(CARD_TEXT.missionDone, `${m.text}  ${CARD_TEXT.bonus(m.bonus)}`, eventsConfig.bannerSeconds);
     }
     scoreHud.setMissions(missions.count(), start.missions.length);
-    cards.update(dt);
+    updateCards(dt);
+  }
+  /** One card at a time (src/sim/card-slot.ts): banner, then the guide, then the start card. The control hint steps
+   *  aside while the guide or a banner shows. */
+  function updateCards(dt: number): void {
+    const banner = cards.bannerOn(), guiding = guide.active();
+    const top = topCard({ banner, guide: guiding, missions: cards.startWaiting() });
+    guide.cover(guiding && top !== 'guide');
+    cards.update(dt, top !== 'missions' && top !== null);
+    hud.setHintCovered(guiding || banner);
   }
 
   /** Slow-motion replay (PRD 5): the last replaySeconds again at `speed`, from a 3rd-person camera orbiting the
@@ -607,8 +641,8 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
     replay.active = true; replay.end = buf.newest; replay.t = Math.max(buf.oldest, from);
     replay.angle = look.yaw;
     scoreHud.setReplay(true, label);
-    scene.fpArms.enabled = false;
-    for (const p of playerView.parts) p.enabled = true;
+    fpArms.root.enabled = false;
+    playerView.setFirstPerson(false);
     fadeCharacter(playerView, 1);
   }
   function playReplay(dt: number): void {
@@ -882,6 +916,10 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
       if (n.state === 'out') { people.torso(i, tmp); n.x = tmp.x; n.z = tmp.z; }
       noise.sample(n.x, n.z, heard);
       lastX[i] = n.x; lastZ[i] = n.z;
+      // Animation: sitting, walking at the speed of this frame's steps, or standing.
+      const stepSpeed = dt > 0 ? (n.stride - lastStride[i]) / dt : 0;
+      lastStride[i] = n.stride;
+      if (n.state !== 'out') npcAnims[i].update(dt, inSeat(n) ? 'sit' : n.moving > 0 ? 'walk' : 'idle', stepSpeed, false);
       // From their stage of the gauge on, they come after the player (S6); a chaser that reaches them catches them.
       const from = n.type.chaseFrom;
       n.chasing = from !== null && gauge.value >= from && people.held !== i;
@@ -918,11 +956,14 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
     for (const n of npcs) {
       const i = n.id;
       let hide = false;
-      if (third && i !== keep) {
+      if (third) {
+        // In the way of the player (or of the thing aimed at), or right under the camera; the passenger being aimed at
+        // stays solid unless it is the one right under the camera.
         for (let part = 0; part < 2 && !hide; part++) {
           if (part === 0) people.head(i, tmp); else people.torso(i, tmp);
           const r = part === 0 ? cc.headRadius : torsoR;
-          hide = sphereBlocks(pose, px, py, pz, tmp.x, tmp.y, tmp.z, r) || (f !== null && sphereBlocks(pose, f.x, f.y, f.z, tmp.x, tmp.y, tmp.z, r));
+          hide = (i !== keep && (sphereBlocks(pose, px, py, pz, tmp.x, tmp.y, tmp.z, r + cameraConfig.thirdPerson.peopleClearance) || (f !== null && sphereBlocks(pose, f.x, f.y, f.z, tmp.x, tmp.y, tmp.z, r))))
+            || Math.hypot(tmp.x - pose.x, tmp.y - pose.y, tmp.z - pose.z) < r + cameraConfig.thirdPerson.peopleNearFade;
         }
       }
       const a = fadeToward(npcAlpha[i], hide, dt, cameraConfig);
@@ -930,14 +971,27 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
     }
   }
 
+  /** A sleeping passenger's head nods forward (joints in place). */
+  function nod(j: Float32Array): void {
+    const h = HEAD * 4, a = -SLEEP_NOD / 2, sx = Math.sin(a), cw = Math.cos(a);
+    const x = j[h], y = j[h + 1], z = j[h + 2], w = j[h + 3];
+    // j_head = j_head × Rx(-SLEEP_NOD)
+    j[h] = w * sx + x * cw; j[h + 1] = y * cw + z * sx; j[h + 2] = z * cw - y * sx; j[h + 3] = w * cw - x * sx;
+  }
+
   /** Draw transforms of upright passenger i (and, while getting up, the blend from where the ragdoll lay). */
   function posePassenger(i: number, t: number): void {
     const n = npcs[i];
     if (inSeat(n)) seatPose(cc, n.seatX, n.cushion, n.seatZ, n.yaw, bodyPose);
     else standPose(cc, n.x, n.y, n.z, n.yaw, n.stride, n.moving, bodyPose);
-    if (n.state === 'surprised') startle(bodyPose);
-    else if (n.state === 'panic') flail(bodyPose, t + i);
-    poseParts(cc, bodyPose, npcPos, npcRot, i * PART_COUNT);
+    // The clip pose (src/sim/animator.ts, advanced once a frame in passengers()); surprise and panic throw the arms up.
+    const j = npcAnims[i].joints;
+    if (n.state === 'surprised' || n.state === 'panic') {
+      if (n.state === 'surprised') startle(bodyPose); else flail(bodyPose, t + i);
+      mixJoints(j, jointsFromPose(bodyPose, armsJ), 1, armsJ, ARMS_MASK);
+    } else armsJ.set(j);
+    if (faceOf(n) === 'sleep') nod(armsJ);
+    partsFromJoints(cc, bodyPose.x, bodyPose.y + (inSeat(n) ? 0 : npcAnims[i].lift), bodyPose.z, bodyPose.yaw, armsJ, npcPos, npcRot, i * PART_COUNT);
     if (n.state === 'up') blendParts(snapPos, snapRot, npcPos, npcRot, 1 - Math.max(0, n.timer) / npcsConfig.getUpSeconds, npcPos, npcRot, i * PART_COUNT);
   }
 
@@ -959,19 +1013,18 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
     people.placeUpright(i, npcPos, npcRot);
   }
 
-  /** The player's character: walking legs and arms, arms forward while holding, punch and throw swings. */
-  function posePlayer(moving: number): void {
-    standPose(cc, body.x, body.y, body.z, body.heading, stride, body.grounded ? Math.min(1, moving) : 0, bodyPose);
-    const punch = swing(punchT, ic.hit.swingSeconds), toss = swing(throwT, ic.throw.swingSeconds), held = holding ? 1 : 0;
-    if (held) bodyPose.armL = ARM_HOLD_DEG * RAD;
-    bodyPose.armR = Math.max(bodyPose.armR, held * ARM_HOLD_DEG * RAD, punch * ARM_PUNCH_DEG * RAD, toss * ARM_THROW_DEG * RAD);
-    poseParts(cc, bodyPose, playerPos, playerRot, 0);
+  /** The player's character from the clips (S9): standing, walking or running at the speed walked this frame, in the
+   *  air, carrying with both arms; punch and throw play their moves. In 1st person the camera draws the arms. */
+  function posePlayer(dt: number, speed: number): void {
+    const motion = !body.grounded ? (body.vy > 0 ? 'jump' : 'fall') : speed > MIN_WALK_SPEED ? 'walk' : 'idle';
+    const j = playerAnim.update(dt, motion, speed, holding);
+    partsFromJoints(cc, body.x, body.y + hipHeight(cc) + playerAnim.lift, body.z, body.heading, j, playerPos, playerRot, 0);
     playerView.setParts(playerPos, playerRot, 0);
     const third = mode === 'third';
-    playerView.parts[1].enabled = third; playerView.parts[2].enabled = third; playerView.parts[3].enabled = third;
+    playerView.setFirstPerson(!third);
     if (!third) {
-      scene.fpSides[0].setLocalPosition(0, held * FP_HOLD_UP_M, 0);
-      scene.fpSides[1].setLocalPosition(0, held * FP_HOLD_UP_M, -Math.max(punch * FP_PUNCH_M, toss * FP_THROW_M));
+      const punch = swing(punchT, ic.hit.swingSeconds), toss = swing(throwT, ic.throw.swingSeconds), held = holding ? 1 : 0;
+      fpArms.pose(held * FP_HOLD_UP_M, held * FP_HOLD_REACH_M, Math.max(held * FP_HOLD_REACH_M, punch * FP_PUNCH_M, toss * FP_THROW_M));
     }
   }
 
@@ -997,11 +1050,11 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
       if (world.held >= 0) {
         throwVelocity(aimYaw, aimPitch, world.types[world.held].weight, ic, vel);
         world.throwHeld(vel, ic.throw.spin, ic.throw.ignorePlayerSeconds, launch);
-        noise.add('throw', body.x, body.z); throwT = 0;
+        noise.add('throw', body.x, body.z); throwT = 0; playerAnim.play('throw');
       } else if (people.held >= 0) {
         throwVelocity(aimYaw, aimPitch, npcs[people.held].type.weight, ic, vel);
         people.throwHeld(vel, ic.throw.spin * PASSENGER_SPIN, ic.throw.ignorePlayerSeconds, launch);
-        noise.add('throw', body.x, body.z); throwT = 0;
+        noise.add('throw', body.x, body.z); throwT = 0; playerAnim.play('throw');
       } else {
         const t = pickTarget(cx, cy, cz, reachYaw, targetPos, usable, targets, ic.grab.reach, ic.grab.coneDeg, solids, targetWeight);
         if (t < 0) hud.toast(HUD_TEXT.nothingToGrab);
@@ -1010,7 +1063,7 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
       }
     }
     if (takePress(input, 'hit') && hitCooldown <= 0) {
-      hitCooldown = ic.hit.cooldownSeconds; punchT = 0;
+      hitCooldown = ic.hit.cooldownSeconds; punchT = 0; playerAnim.play('punch');
       const t = pickTarget(cx, cy, cz, reachYaw, targetPos, usable, targets, ic.hit.reach, ic.hit.coneDeg, solids, targetWeight);
       if (t >= 0 && t < world.count) {
         const m = world.mass(t);
@@ -1039,7 +1092,8 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
     if (holding !== world.holding()) { holding = world.holding(); hud.setHolding(holding); }
   }
 
-  (window as unknown as { __fp: { snapshot(): DebugSnapshot; object(i: number): unknown; npc(i: number): unknown; parts(i: number): number[]; place(x: number, z: number, yawDeg: number): void; puddle(i: number): unknown; replayNow(): void; autoReplay(on: boolean): void; suppress(v: number): void; timeLeft(s: number): void; setMissions(ids: string[]): void; knockOut(i: number): void } }).__fp = {
+  (window as unknown as { __fp: { snapshot(): DebugSnapshot; object(i: number): unknown; npc(i: number): unknown; parts(i: number): number[]; place(x: number, z: number, yawDeg: number): void; puddle(i: number): unknown; replayNow(): void; autoReplay(on: boolean): void; suppress(v: number): void; timeLeft(s: number): void; setMissions(ids: string[]): void; knockOut(i: number): void; view(m: ViewMode): void; quality(q: QualityLevel): void; skipCards(): void; app: Application } }).__fp = {
+    app,
     snapshot: () => ({
       frame, mode, orientation, x: body.x, y: body.y, z: body.z, yawDeg: look.yaw * DEG, cameraDistance: pose.distance, pulled: pose.pulled,
       camera: { x: pose.x, y: pose.y, z: pose.z }, cabin: { halfWidth: cabin.halfWidth, length: cabin.length, height: cabin.height, zMin: cabin.zMin, zMax: cabin.zMax },
@@ -1074,9 +1128,13 @@ export async function runGame(app: Application, canvas: HTMLCanvasElement): Prom
     /** Checks only: knock passenger i out where they are. */
     knockOut: (i: number) => { people.knockOut(i, { x: 0, y: 0, z: 0 }, 0, 2); knockOut(npcs[i]); },
     timeLeft: (s: number) => { round.elapsed = roundConfig.seconds - s; },
+    /** Checks only (look screenshots): set the view, the quality level; hide the start card and the guide. */
+    view: (m: ViewMode) => setMode(m),
+    quality: (q: QualityLevel) => { prefs.quality = q; persist(); applyQuality(); },
+    skipCards: () => { cards.hideAll(); guide.skip(); },
     replayNow: () => { replay.pending = true; replay.x = body.x; replay.y = body.y + EVENT_Y; replay.z = body.z; },
     puddle: (i: number) => ({ x: puddles.x[i], z: puddles.z[i], r: puddles.radius(i), active: puddles.active[i] }),
-    npc: (i: number) => { const n = npcs[i]; people.torso(i, tmp); return { cockpit: n.cockpit, type: n.type.id, state: n.state, seated: n.seated, strolling: n.strolling, strollT: +n.strollT.toFixed(1), out: people.out[i], x: tmp.x, y: tmp.y, z: tmp.z }; },
+    npc: (i: number) => { const n = npcs[i]; people.torso(i, tmp); return { cockpit: n.cockpit, type: n.type.id, state: n.state, seated: n.seated, strolling: n.strolling, strollT: +n.strollT.toFixed(1), out: people.out[i], x: tmp.x, y: tmp.y, z: tmp.z, alpha: +npcAlpha[i].toFixed(2) }; },
   };
-  app.once('destroy', () => { results.dispose(); cards.dispose(); world.dispose(); scoreHud.dispose(); sfx.dispose(); disposeInput(); disposeSettings(); hud.dispose(); guide.dispose(); removeEventListener('resize', relayout); });
+  app.once('destroy', () => { results.dispose(); cards.dispose(); world.dispose(); scoreHud.dispose(); sfx.dispose(); disposeInput(); disposeSettings(); hud.dispose(); guide.dispose(); removeEventListener('resize', relayout); visualViewport?.removeEventListener('resize', relayout); });
 }

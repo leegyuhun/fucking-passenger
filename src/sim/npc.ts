@@ -4,7 +4,7 @@
 // the aisle away from the noise; calm ones walk back to their seat and sit down. Knocked-out passengers are ragdolls
 // (src/physics/passengers.ts); this module only times the knock-out and the getting up.
 import type { CabinConfig, Cabin, Zone } from './cabin';
-import type { HairStyle, Look } from './character';
+import type { Look } from './character';
 import { approachAngle } from './geom';
 import type { Weight } from './objects';
 import type { Rng } from './rng';
@@ -65,7 +65,6 @@ export interface NpcConfig {
   /** A ragdoll torso whose velocity changes this much in one step has landed hard (noise). */
   landSpeed: number;
 }
-export type { HairStyle };
 
 // ---- Noise field ----
 

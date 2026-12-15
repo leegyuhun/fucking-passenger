@@ -122,19 +122,19 @@
     }
   },
   "looks": [
-    { "skin": "#ffd2a8", "hair": "#2b1d14", "shirt": "#3fb6ff", "pants": "#2d3557", "hairStyle": "short" },
-    { "skin": "#f1b386", "hair": "#e8c547", "shirt": "#ff5d8f", "pants": "#46406b", "hairStyle": "long" },
-    { "skin": "#c98a5e", "hair": "#1b1b1b", "shirt": "#7ddc4f", "pants": "#3a3a3a", "hairStyle": "bun" },
-    { "skin": "#ffe0c4", "hair": "#b0b0b0", "shirt": "#b36bff", "pants": "#5a4632", "hairStyle": "bald" },
-    { "skin": "#8d5a3b", "hair": "#2a1a12", "shirt": "#ffcf33", "pants": "#28536b", "hairStyle": "short" },
-    { "skin": "#ffd2a8", "hair": "#c2522d", "shirt": "#29c7a5", "pants": "#4b2e45", "hairStyle": "long" },
-    { "skin": "#f1b386", "hair": "#4a3426", "shirt": "#ff7a3d", "pants": "#30304a", "hairStyle": "bun" },
-    { "skin": "#c98a5e", "hair": "#111111", "shirt": "#e9e9f2", "pants": "#1f3b73", "hairStyle": "short" },
-    { "skin": "#f1c27d", "hair": "#9a9a9a", "shirt": "#f5f7ff", "pants": "#1d2a44", "hairStyle": "cap" },
-    { "skin": "#8d5a3b", "hair": "#1b1b1b", "shirt": "#f5f7ff", "pants": "#1d2a44", "hairStyle": "cap" },
-    { "skin": "#ffd2a8", "hair": "#3a2418", "shirt": "#e63946", "pants": "#1d2a44", "hairStyle": "bun" },
-    { "skin": "#c68642", "hair": "#1b1b1b", "shirt": "#e63946", "pants": "#1d2a44", "hairStyle": "short" },
-    { "skin": "#f1c27d", "hair": "#1b1b1b", "shirt": "#22223b", "pants": "#22223b", "hairStyle": "bald" }
+    { "model": "character-male-a", "width": 1.0, "hat": "none", "shirt": null },
+    { "model": "character-female-b", "width": 0.9, "hat": "none", "shirt": null },
+    { "model": "character-female-c", "width": 1.0, "hat": "none", "shirt": "#7ddc4f" },
+    { "model": "character-male-g", "width": 1.2, "hat": "none", "shirt": null },
+    { "model": "character-male-f", "width": 1.0, "hat": "none", "shirt": "#ffcf33" },
+    { "model": "character-female-f", "width": 1.1, "hat": "none", "shirt": null },
+    { "model": "character-female-a", "width": 0.95, "hat": "none", "shirt": "#29c7a5" },
+    { "model": "character-male-e", "width": 1.15, "hat": "none", "shirt": null },
+    { "model": "character-male-d", "width": 1.05, "hat": "pilot", "shirt": null },
+    { "model": "character-female-d", "width": 1.0, "hat": "pilot", "shirt": null },
+    { "model": "character-female-e", "width": 0.95, "hat": "none", "shirt": "#e63946" },
+    { "model": "character-male-a", "width": 1.0, "hat": "none", "shirt": "#e63946" },
+    { "model": "character-male-c", "width": 1.15, "hat": "none", "shirt": null }
   ],
   "placements": [
     { "type": "ordinary", "look": 0, "row": 5, "side": "right", "seat": 0 },

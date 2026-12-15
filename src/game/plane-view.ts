@@ -2,7 +2,8 @@
 // when it lets go, yokes that lean with the roll), the galley oven and coffee machine, toilet lids, the cargo hold's
 // cargo net, and the oxygen masks that drop over every row with the first breach; S7: the emergency exit doors, the
 // escape slide that blows up in the cabin, the engine fire outside. Presentation only.
-import { Color, Entity, StandardMaterial, type Application } from 'playcanvas';
+import { Color, Entity, MeshInstance, StandardMaterial, type Application, type GraphicsDevice, type Mesh } from 'playcanvas';
+import { hex, MeshBuilder } from './mesh-kit';
 import type { Cabin, CabinConfig } from '../sim/cabin';
 import { batchStatic } from './scene';
 
@@ -19,15 +20,35 @@ const DEG = 180 / Math.PI;
 
 function mat(hex: string, glow = 0): StandardMaterial {
   const n = parseInt(hex.slice(1), 16), c = new Color((n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255);
-  const m = new StandardMaterial(); m.diffuse = c; m.gloss = 0.35; m.useMetalness = true; m.metalness = 0;
+  // The colour tints the models' white vertex colours (their soft bottom shade, src/game/mesh-kit.ts).
+  const m = new StandardMaterial(); m.diffuse = c; m.diffuseVertexColor = true; m.gloss = 0.35; m.useMetalness = true; m.metalness = 0;
   if (glow > 0) { m.emissive = c; m.emissiveIntensity = glow; }
   m.update();
   return m;
 }
-function box(parent: Entity, m: StandardMaterial, sx: number, sy: number, sz: number, x: number, y: number, z: number, type = 'box'): Entity {
+// Bevels (S9 look pass): a corner radius of this share of the smallest side, at most BEVEL_MAX (m).
+const BEVEL_SHARE = 0.25, BEVEL_MAX = 0.03, WHITE = hex('#ffffff');
+type Shape = 'box' | 'cylinder' | 'cone' | 'sphere';
+const meshes = new Map<string, Mesh>();
+/** A bevelled model of this shape and size (built once per size, white: the material gives the colour). */
+function shapeMesh(device: GraphicsDevice, type: Shape, sx: number, sy: number, sz: number): Mesh {
+  const key = `${type}/${sx.toFixed(3)}/${sy.toFixed(3)}/${sz.toFixed(3)}`;
+  let mesh = meshes.get(key);
+  if (!mesh) {
+    const b = new MeshBuilder(), r = Math.min(BEVEL_MAX, Math.min(sx, sy, sz) * BEVEL_SHARE);
+    if (type === 'box') b.roundedBox(sx, sy, sz, WHITE, { radius: r });
+    else if (type === 'cylinder') b.place(0, 0, 0, 0, 0, 0, 1, 1, sz / sx).cylinder(sx, sy, WHITE, { bevel: r / sx });
+    else if (type === 'cone') b.place(0, 0, 0, 0, 0, 0, 1, 1, sz / sx).cone(sx, sy, WHITE);
+    else b.sphere(sx, sy, sz, WHITE);
+    mesh = b.build(device); meshes.set(key, mesh);
+  }
+  return mesh;
+}
+let device: GraphicsDevice;
+function box(parent: Entity, m: StandardMaterial, sx: number, sy: number, sz: number, x: number, y: number, z: number, type: Shape = 'box'): Entity {
   const e = new Entity('plane-part');
-  e.addComponent('render', { type, material: m, castShadows: false, receiveShadows: true });
-  e.setLocalScale(sx, sy, sz); e.setLocalPosition(x, y, z); parent.addChild(e);
+  e.addComponent('render', { meshInstances: [new MeshInstance(shapeMesh(device, type, sx, sy, sz), m)], castShadows: false, receiveShadows: true });
+  e.setLocalPosition(x, y, z); parent.addChild(e);
   return e;
 }
 
@@ -43,6 +64,7 @@ export interface PlaneView {
 }
 
 export function buildPlaneView(app: Application, cabin: Cabin, c: CabinConfig, blanket: { color: string; dropHeight: number }): PlaneView {
+  device = app.graphicsDevice;
   const root = new Entity('plane'); app.root.addChild(root);
   const m = Object.fromEntries(Object.entries(C).map(([k, v]) => [k, mat(v, k === 'screen' || k === 'screen2' || k === 'on' || k === 'off' || k === 'sign' || k === 'fire' || k === 'fire2' ? 0.9 : 0)])) as Record<keyof typeof C, StandardMaterial>;
   // Cockpit: screens on the console top, a lamp for the autopilot, and the yokes.
@@ -124,7 +146,7 @@ export function buildPlaneView(app: Application, cabin: Cabin, c: CabinConfig, b
         const seg = length / SLIDE.segments;
         for (let i = 0; i < SLIDE.segments; i++) {
           const y = height * (1 - (i + 0.5) / SLIDE.segments);
-          for (const s of [-1, 1]) box(slide, slideMat, seg, SLIDE.tube, SLIDE.tube, (i + 0.5) * seg, y, s * 0.45, 'cylinder').setLocalEulerAngles(0, 0, 90);
+          for (const s of [-1, 1]) box(slide, slideMat, SLIDE.tube, seg, SLIDE.tube, (i + 0.5) * seg, y, s * 0.45, 'cylinder').setLocalEulerAngles(0, 0, 90);
           box(slide, slideMat, seg, 0.08, 0.9, (i + 0.5) * seg, y - SLIDE.tube / 2, 0);
         }
       }

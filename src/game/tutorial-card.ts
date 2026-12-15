@@ -8,7 +8,9 @@ import { TUTORIAL_STEPS, TUTORIAL_TEXT, TutorialFlow, type TutorialConfig } from
 /** Counters only grow. */
 export interface TutorialSignals { distanceWalked(): number; throws(): number; binsOpened(): number; slips(): number; bestCombo(): number }
 
-export interface TutorialCard { update(dt: number): void; replay(): void; step(): string; dispose(): void }
+/** active(): the guide is running (it wants the card slot); cover(on): another card holds the slot, so the guide card
+ *  steps aside (its steps still count). */
+export interface TutorialCard { update(dt: number): void; replay(): void; step(): string; skip(): void; active(): boolean; cover(on: boolean): void; dispose(): void }
 
 export function installTutorialCard(doc: Document, cfg: TutorialConfig, signals: TutorialSignals, seen: boolean, remember: () => void): TutorialCard {
   let flow = new TutorialFlow(cfg), active = !seen, start = { walked: 0, throws: 0, bins: 0, slips: 0 };
@@ -49,6 +51,9 @@ export function installTutorialCard(doc: Document, cfg: TutorialConfig, signals:
     },
     replay() { flow = new TutorialFlow(cfg); start = snapshot(); active = true; card.hidden = false; paint(); },
     step: () => (active ? state : 'hidden'),
+    skip() { flow.skip(); end(); },
+    active: () => active,
+    cover(on) { card.classList.toggle('covered', on); },
     dispose() { card.remove(); },
   };
 }

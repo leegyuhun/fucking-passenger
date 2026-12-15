@@ -1,35 +1,23 @@
-// The 2.5-head cartoon character on screen (PRD 11), shared by the player and the passengers: a rounded shirt torso
-// with shorts, a big head with eyes, pupils, brows, nose, mouth and hair, capsule arms with hands, legs with shoes.
-// Faces per state (calm, sleeping, surprised, panic) and the knock-out look: X eyes and three yellow stars circling
-// the head. Part transforms come from src/sim/character.ts (pose) or the ragdoll; no allocation per frame.
-import { BLEND_NONE, BLEND_NORMAL, Color, CULLFACE_NONE, Entity, Mesh, MeshInstance, StandardMaterial, type Application, type GraphicsDevice } from 'playcanvas';
+// The character on screen (PRD 11, S9 models), shared by the player and the passengers: a rigged low-poly model
+// (src/game/character-models.ts) whose six bones sit on the six part transforms from src/sim (pose, clips or ragdoll),
+// so what is drawn is what the physics and the replay use. Faces per state are marks over the model's face: big round
+// eyes when surprised or panicking, X eyes and three yellow stars circling the head when knocked out (AGENTS.md tone).
+// A pilot's cap for the pilots. No allocation per frame.
+import { BLEND_NONE, BLEND_NORMAL, CULLFACE_NONE, Entity, Mesh, MeshInstance, StandardMaterial, type Application, type GraphicsDevice } from 'playcanvas';
 import { ARM_L, ARM_R, HEAD, LEG_L, LEG_R, PART_COUNT, TORSO, type CharacterConfig, type Look } from '../sim/character';
 import type { Face } from '../sim/npc';
+import { BONE_FROM_PART, boneAnchor } from '../sim/rig';
+import type { CharacterLibrary, HeadShape } from './character-models';
+import { hex, MeshBuilder, vertexColorMaterial } from './mesh-kit';
 
-// Face and model proportions (fractions of the head radius / limb size): presentation only.
-const EYE_X = 0.36, EYE_Y = 0.12, EYE_Z = -0.9, PUPIL = 0.17, BROW_Y = 0.46, MOUTH_Y = -0.42;
+// Face marks (fractions of the fitted head): eye height above the neck, eye spacing, mark sizes; how far in front of
+// the face they float (m).
+const EYE_Y = 0.3, EYE_X = 0.19, EYE_SIZE = 0.16, X_BAR = { long: 0.2, thick: 0.045 }, MARK_LIFT = 0.012;
 const STAR_COUNT = 3, STAR_SIZE = 0.13, STAR_ORBIT = 0.32, STAR_LIFT = 0.18, STAR_SPIN_HZ = 0.7;
-/** Pilot's cap colours (S5). */
-const CAP = { navy: '#1d2a44', gold: '#ffd23f' };
-const INK = '#26202a', WHITE = '#ffffff', STAR = '#ffd60a', SHOE = '#3a2c2a';
-
-const shared = new Map<string, StandardMaterial>();
-function makeMaterial(hex: string, glow = 0): StandardMaterial {
-  const n = parseInt(hex.slice(1), 16), c = new Color((n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255);
-  const m = new StandardMaterial();
-  m.diffuse = c; m.gloss = 0.3; m.useMetalness = true; m.metalness = 0;
-  if (glow > 0) { m.emissive = c; m.emissiveIntensity = glow; }
-  m.update();
-  return m;
-}
-/** Shared material per colour (passengers), or a private one (the player fades its own). */
-function material(hex: string, own: StandardMaterial[] | null, glow = 0): StandardMaterial {
-  if (own) { const m = makeMaterial(hex, glow); own.push(m); return m; }
-  const key = `${hex}/${glow}`;
-  let m = shared.get(key);
-  if (!m) { m = makeMaterial(hex, glow); shared.set(key, m); }
-  return m;
-}
+/** Pilot's cap colours and size (fractions of the head). */
+const CAP = { navy: '#1d2a44', gold: '#ffd23f', ink: '#22223b', width: 1.04, crown: 0.24, peak: 0.32 };
+const INK = '#26202a', WHITE = '#ffffff', STAR = '#ffd60a';
+const HIDDEN_IN_FIRST_PERSON = [HEAD, ARM_L, ARM_R];
 
 let starMesh: Mesh | null = null;
 /** A flat five-pointed star, 1 across, facing +z (drawn from both sides). */
@@ -46,118 +34,105 @@ function star(device: GraphicsDevice): Mesh {
   starMesh = m;
   return m;
 }
-
-function prim(type: string, mat: StandardMaterial, sx: number, sy: number, sz: number, x: number, y: number, z: number, shadows: boolean, name = type): Entity {
-  const e = new Entity(name);
-  e.addComponent('render', { type, material: mat, castShadows: shadows, receiveShadows: true });
-  e.setLocalScale(sx, sy, sz); e.setLocalPosition(x, y, z);
-  return e;
+let shared: { star: StandardMaterial; marks: StandardMaterial } | null = null;
+function sharedMaterials(): { star: StandardMaterial; marks: StandardMaterial } {
+  if (shared) return shared;
+  const s = new StandardMaterial(), [r, g, b] = hex(STAR);
+  s.diffuse.set(r, g, b); s.emissive.set(r, g, b); s.emissiveIntensity = 0.9; s.cull = CULLFACE_NONE; s.update();
+  shared = { star: s, marks: vertexColorMaterial({ gloss: 0.5 }) };
+  return shared;
 }
+
+/** Face marks and the cap, built once per head shape (head bone frame: the neck at the origin, the face toward +z). */
+function faceMeshes(device: GraphicsDevice, h: HeadShape): { wide: Mesh; x: Mesh; cap: Mesh } {
+  const eyeY = h.bottom + h.height * EYE_Y, z = h.front + MARK_LIFT, ex = h.width * EYE_X, s = h.width * EYE_SIZE;
+  const wide = new MeshBuilder(), xs = new MeshBuilder(), cap = new MeshBuilder();
+  for (const side of [-1, 1]) {
+    wide.at(side * ex, eyeY, z).roundedBox(s, s * 1.15, 0.02, hex(WHITE), { radius: s * 0.45, shade: 0 });
+    wide.at(side * ex, eyeY - s * 0.1, z + 0.012).roundedBox(s * 0.42, s * 0.5, 0.015, hex(INK), { radius: s * 0.2, shade: 0 });
+    for (const a of [45, -45]) xs.place(side * ex, eyeY, z, 0, 0, a).roundedBox(h.width * X_BAR.long, h.width * X_BAR.thick, 0.02, hex(INK), { radius: 0.006, shade: 0 });
+  }
+  // Pilot's cap: navy crown on top of the head, a gold band and a dark peak over the face.
+  const top = h.bottom + h.height, w = h.width * CAP.width, crown = h.height * CAP.crown;
+  cap.at(0, top - crown * 0.25, 0).roundedBox(w, crown, w, hex(CAP.navy), { radius: crown * 0.35 });
+  cap.at(0, top - crown * 0.7, 0).roundedBox(w * 1.01, crown * 0.22, w * 1.01, hex(CAP.gold), { radius: 0.01, shade: 0 });
+  cap.at(0, top - crown * 0.8, h.front + h.width * CAP.peak / 2 - 0.02).roundedBox(w * 0.8, 0.025, h.width * CAP.peak, hex(CAP.ink), { radius: 0.01, shade: 0 });
+  return { wide: wide.build(device), x: xs.build(device), cap: cap.build(device) };
+}
+const faceCache = new WeakMap<HeadShape, ReturnType<typeof faceMeshes>>();
 
 export interface CharacterView {
   root: Entity;
-  /** Part entities in sim order (torso, head, arm L, arm R, leg L, leg R). */
-  parts: Entity[];
-  /** Places the parts from transforms at slot `base` (in parts) of pos / rot. */
+  /** Places the model from part transforms at slot `base` (in parts) of pos / rot. */
   setParts(pos: Float32Array, rot: Float32Array, base: number): void;
   setFace(face: Face): void;
   /** Stars circle the head while knocked out. */
   updateStars(on: boolean, time: number): void;
-  /** Materials owned by this character (the player's, for fading); empty for passengers. */
+  /** The character's own material (fading). */
   materials: StandardMaterial[];
   setShadows(on: boolean): void;
+  /** 1st person: the head and arms are hidden (the camera is in the head; the camera draws its own arms). */
+  setFirstPerson(on: boolean): void;
 }
 
-export function buildCharacter(app: Application, parent: Entity, c: CharacterConfig, look: Look, name: string, ownMaterials: boolean): CharacterView {
-  const own: StandardMaterial[] | null = ownMaterials ? [] : null;
-  const skin = material(look.skin, own), hair = material(look.hair, own), shirt = material(look.shirt, own), pants = material(look.pants, own);
-  const ink = material(INK, own), white = material(WHITE, own), shoe = material(SHOE, own), starMat = material(STAR, null, 0.9);
-  starMat.cull = CULLFACE_NONE; starMat.update();
-  const root = new Entity(name); parent.addChild(root);
-  const parts: Entity[] = [];
-  for (let p = 0; p < PART_COUNT; p++) { const e = new Entity(`${name}-part${p}`); root.addChild(e); parts.push(e); }
-  const t = c.torso, r = c.headRadius;
-  // Torso: rounded shirt with shorts at the bottom.
-  parts[TORSO].addChild(prim('capsule', shirt, t.width, t.height / 2, t.depth, 0, 0, 0, true, 'shirt'));
-  parts[TORSO].addChild(prim('cylinder', pants, t.width * 0.96, t.height * 0.3, t.depth * 0.96, 0, -t.height * 0.33, 0, true, 'shorts'));
-  // Head and hair.
-  const head = parts[HEAD];
-  head.addChild(prim('sphere', skin, 2 * r, 2 * r, 2 * r, 0, 0, 0, true, 'skull'));
-  if (look.hairStyle !== 'bald') head.addChild(prim('sphere', hair, 2.08 * r, 1.5 * r, 2.08 * r, 0, 0.3 * r, 0.1 * r, true, 'hair'));
-  else for (const s of [-1, 1]) head.addChild(prim('sphere', hair, 0.4 * r, 0.6 * r, 0.7 * r, s * 0.9 * r, 0.1 * r, 0.35 * r, false, 'tuft'));
-  if (look.hairStyle === 'long') head.addChild(prim('capsule', hair, 1.9 * r, 0.75 * r, 0.7 * r, 0, -0.25 * r, 0.6 * r, true, 'hair-back'));
-  if (look.hairStyle === 'bun') head.addChild(prim('sphere', hair, 0.75 * r, 0.75 * r, 0.75 * r, 0, 1.0 * r, 0.4 * r, true, 'bun'));
-  if (look.hairStyle === 'cap') {
-    // Pilot's cap: navy crown, gold band, black peak over the eyes.
-    const navy = material(CAP.navy, own), gold = material(CAP.gold, own);
-    head.addChild(prim('cylinder', navy, 2.25 * r, 0.7 * r, 2.25 * r, 0, 0.85 * r, 0.05 * r, true, 'cap'));
-    head.addChild(prim('cylinder', gold, 2.18 * r, 0.16 * r, 2.18 * r, 0, 0.58 * r, 0.05 * r, false, 'cap-band'));
-    head.addChild(prim('box', ink, 1.3 * r, 0.08 * r, 0.7 * r, 0, 0.52 * r, -1.05 * r, false, 'cap-peak'));
-    head.addChild(prim('sphere', gold, 0.3 * r, 0.3 * r, 0.12 * r, 0, 0.9 * r, -1.08 * r, false, 'cap-badge'));
-  }
-  // Face (toward -z).
-  const eyes: Entity[] = [], lids: Entity[] = [], xs: Entity[] = [], brows: Entity[] = [];
-  for (const s of [-1, 1]) {
-    const eye = prim('sphere', white, 0.36 * r, 0.42 * r, 0.16 * r, s * EYE_X * r, EYE_Y * r, EYE_Z * r, false, 'eye');
-    eye.addChild(prim('sphere', ink, PUPIL / 0.36, PUPIL / 0.42, 0.6, 0, -0.08, -0.5, false, 'pupil'));
-    head.addChild(eye); eyes.push(eye);
-    const lid = prim('box', ink, 0.34 * r, 0.06 * r, 0.06 * r, s * EYE_X * r, EYE_Y * r, -0.97 * r, false, 'lid'); lid.enabled = false; head.addChild(lid); lids.push(lid);
-    for (const a of [45, -45]) {
-      const x = prim('box', ink, 0.36 * r, 0.07 * r, 0.06 * r, s * EYE_X * r, EYE_Y * r, -0.97 * r, false, 'x-eye');
-      x.setLocalEulerAngles(0, 0, a); x.enabled = false; head.addChild(x); xs.push(x);
-    }
-    const brow = prim('box', hair, 0.34 * r, 0.07 * r, 0.06 * r, s * EYE_X * r, BROW_Y * r, -0.88 * r, false, 'brow'); head.addChild(brow); brows.push(brow);
-  }
-  head.addChild(prim('sphere', skin, 0.24 * r, 0.22 * r, 0.26 * r, 0, -0.08 * r, -1.0 * r, false, 'nose'));
-  const mouth = prim('box', ink, 0.42 * r, 0.08 * r, 0.06 * r, 0, MOUTH_Y * r, -0.9 * r, false, 'mouth'); head.addChild(mouth);
-  // Arms with hands, legs with shoes.
-  for (const p of [ARM_L, ARM_R]) {
-    parts[p].addChild(prim('capsule', shirt, 2 * c.arm.radius, c.arm.length / 2, 2 * c.arm.radius, 0, 0, 0, true, 'arm'));
-    const h = 2.5 * c.arm.radius;
-    parts[p].addChild(prim('sphere', skin, h, h, h, 0, -c.arm.length / 2, 0, true, 'hand'));
-  }
-  for (const p of [LEG_L, LEG_R]) {
-    parts[p].addChild(prim('capsule', pants, 2 * c.leg.radius, c.leg.length / 2, 2 * c.leg.radius, 0, 0, 0, true, 'leg'));
-    const lr = c.leg.radius;
-    parts[p].addChild(prim('sphere', shoe, 2.1 * lr, 1.3 * lr, 3 * lr, 0, -c.leg.length / 2, -0.7 * lr, true, 'shoe'));
-  }
+const anchor = { x: 0, y: 0, z: 0 };
+/** Puts a bone on part `part`: at the part's joint, turned by the part's rotation times the bone's rest frame. */
+export function placeBone(bone: Entity, c: CharacterConfig, part: number, pos: Float32Array, rot: Float32Array, base: number): void {
+  const k = (base + part) * 3, j = (base + part) * 4;
+  const qx = rot[j], qy = rot[j + 1], qz = rot[j + 2], qw = rot[j + 3];
+  // Anchors lie on the part's y axis: rotate (0, ay, 0) by q.
+  const ay = boneAnchor(c, part, anchor).y;
+  bone.setLocalPosition(pos[k] + 2 * (qx * qy - qw * qz) * ay, pos[k + 1] + (1 - 2 * (qx * qx + qz * qz)) * ay, pos[k + 2] + 2 * (qy * qz + qw * qx) * ay);
+  const f = BONE_FROM_PART[part];
+  bone.setLocalRotation(
+    qw * f.x + qx * f.w + qy * f.z - qz * f.y,
+    qw * f.y - qx * f.z + qy * f.w + qz * f.x,
+    qw * f.z + qx * f.y - qy * f.x + qz * f.w,
+    qw * f.w - qx * f.x - qy * f.y - qz * f.z,
+  );
+}
+
+export function buildCharacter(app: Application, parent: Entity, lib: CharacterLibrary, c: CharacterConfig, look: Look, name: string): CharacterView {
+  const { entity: root, bones, material, head } = lib.instantiate(look, name);
+  parent.addChild(root);
+  // Body type: torso and legs wider (their bones' scale; arms and head keep the standard size).
+  for (const p of [TORSO, LEG_L, LEG_R]) bones[p].setLocalScale(look.width, 1, look.width);
+  const mats = sharedMaterials(), faces = faceCache.get(head) ?? faceMeshes(app.graphicsDevice, head);
+  faceCache.set(head, faces);
+  const mark = (mesh: Mesh, on: boolean, shadows = false) => {
+    const e = new Entity('face-mark');
+    e.addComponent('render', { meshInstances: [new MeshInstance(mesh, mats.marks)], castShadows: shadows });
+    e.enabled = on; bones[HEAD].addChild(e);
+    return e;
+  };
+  const wide = mark(faces.wide, false), xEyes = mark(faces.x, false);
+  if (look.hat === 'pilot') mark(faces.cap, true, true);
   // Knock-out stars.
   const stars = new Entity(`${name}-stars`); stars.enabled = false; root.addChild(stars);
   const mesh = star(app.graphicsDevice), starEntities: Entity[] = [];
   for (let i = 0; i < STAR_COUNT; i++) {
     const s = new Entity('star');
-    s.addComponent('render', { meshInstances: [new MeshInstance(mesh, starMat)], castShadows: false });
+    s.addComponent('render', { meshInstances: [new MeshInstance(mesh, mats.star)], castShadows: false });
     s.setLocalScale(STAR_SIZE, STAR_SIZE, STAR_SIZE); stars.addChild(s); starEntities.push(s);
   }
-
-  let face: Face | null = null;
+  const bodyRenders = root.findComponents('render').filter((r) => r.entity.name !== 'face-mark' && r.entity.name !== 'star') as unknown as { castShadows: boolean }[];
+  let face: Face | null = null, firstPerson = false;
   const view: CharacterView = {
-    root, parts, materials: own ?? [],
+    root, materials: [material],
     setParts(pos, rot, base) {
-      for (let p = 0; p < PART_COUNT; p++) {
-        const k = (base + p) * 3, j = (base + p) * 4;
-        parts[p].setLocalPosition(pos[k], pos[k + 1], pos[k + 2]);
-        parts[p].setLocalRotation(rot[j], rot[j + 1], rot[j + 2], rot[j + 3]);
-      }
+      for (let p = 0; p < PART_COUNT; p++) placeBone(bones[p], c, p, pos, rot, base);
     },
     setFace(f) {
       if (f === face) return;
       face = f;
-      const open = f === 'calm' || f === 'surprised' || f === 'panic', big = f === 'surprised' || f === 'panic' ? 1.3 : 1;
-      for (const e of eyes) { e.enabled = open; e.setLocalScale(0.36 * r * big, 0.42 * r * big, 0.16 * r); }
-      for (const l of lids) l.enabled = f === 'sleep';
-      for (const x of xs) x.enabled = f === 'out';
-      for (const b of brows) b.setLocalPosition(b.getLocalPosition().x, (f === 'surprised' || f === 'panic' ? BROW_Y + 0.12 : BROW_Y) * r, -0.88 * r);
-      if (f === 'surprised') mouth.setLocalScale(0.2 * r, 0.24 * r, 0.06 * r);
-      else if (f === 'panic') mouth.setLocalScale(0.46 * r, 0.3 * r, 0.06 * r);
-      else if (f === 'out') mouth.setLocalScale(0.3 * r, 0.1 * r, 0.06 * r);
-      else mouth.setLocalScale(0.42 * r, 0.08 * r, 0.06 * r);
+      wide.enabled = f === 'surprised' || f === 'panic';
+      xEyes.enabled = f === 'out';
     },
     updateStars(on, time) {
       if (stars.enabled !== on) stars.enabled = on;
       if (!on) return;
-      const hp = parts[HEAD].getLocalPosition();
-      stars.setLocalPosition(hp.x, hp.y + r + STAR_LIFT, hp.z);
+      const hp = bones[HEAD].getLocalPosition();
+      stars.setLocalPosition(hp.x, hp.y + c.headRadius * 2 + STAR_LIFT, hp.z);
       const a0 = time * STAR_SPIN_HZ * Math.PI * 2;
       for (let i = 0; i < STAR_COUNT; i++) {
         const a = a0 + i * Math.PI * 2 / STAR_COUNT;
@@ -165,19 +140,64 @@ export function buildCharacter(app: Application, parent: Entity, c: CharacterCon
         starEntities[i].setLocalEulerAngles(0, -a * 180 / Math.PI + 90, 0);
       }
     },
-    setShadows(on) {
-      for (const p of parts) for (const ch of p.children) { const rr = (ch as Entity).render; if (rr) rr.castShadows = on; }
+    setShadows(on) { for (const r of bodyRenders) r.castShadows = on; },
+    setFirstPerson(on) {
+      if (on === firstPerson) return;
+      firstPerson = on;
+      // A bone scaled to nothing folds its part of the skinned mesh away.
+      for (const p of HIDDEN_IN_FIRST_PERSON) bones[p].setLocalScale(on ? 0 : 1, on ? 0 : 1, on ? 0 : 1);
     },
   };
   view.setFace('calm');
   return view;
 }
 
-/** Sets a whole character's opacity (the player in 3rd person when the camera is very close). */
+/** Sets a whole character's opacity (the player in 3rd person when the camera is very close; passengers in the way). */
 export function fadeCharacter(v: CharacterView, a: number): void {
   for (const m of v.materials) {
     if (m.opacity === a) continue;
     m.opacity = a; m.blendType = a < 1 ? BLEND_NORMAL : BLEND_NONE; m.depthWrite = a >= 1;
     m.update();
   }
+}
+
+// 1st-person arms (camera space before `scale`, m / degrees): shoulders low at the sides of the view, arms reaching
+// forward and a little in, so both hands show at the bottom corners. Drawn at `scale` so the arms, this close to the
+// eye, read as arms and not as slabs filling the screen.
+const FP = { x: 0.32, y: -0.26, z: 0, pitchDeg: 78, inDeg: 12, scale: 0.62 };
+
+export interface FpArms {
+  root: Entity;
+  /** held: both arms up carrying something (m up); reach: how far each arm is pushed forward (m; punch, throw). */
+  pose(held: number, reachL: number, reachR: number): void;
+}
+
+/** The player's own arms for the 1st-person view: a second instance of the player's model under the camera with only
+ *  the arms showing. */
+export function buildFpArms(lib: CharacterLibrary, c: CharacterConfig, look: Look, camera: Entity): FpArms {
+  const { entity, bones } = lib.instantiate(look, 'fp-arms');
+  camera.addChild(entity); entity.setLocalScale(FP.scale, FP.scale, FP.scale);
+  for (const p of [TORSO, HEAD, LEG_L, LEG_R]) bones[p].setLocalScale(0, 0, 0);
+  for (const r of entity.findComponents('render') as unknown as { castShadows: boolean }[]) r.castShadows = false;
+  const pos = new Float32Array(PART_COUNT * 3), rot = new Float32Array(PART_COUNT * 4);
+  const rad = Math.PI / 180;
+  const set = (part: number, side: number, up: number, reach: number) => {
+    // Rotation: pitch forward about x, then turn in about y (yaw toward the middle).
+    const p = FP.pitchDeg * rad / 2, y = side * FP.inDeg * rad / 2;
+    const cy = Math.cos(y), sy = Math.sin(y), cp = Math.cos(p), sp = Math.sin(p);
+    const j = part * 4; rot[j] = cy * sp; rot[j + 1] = sy * cp; rot[j + 2] = -sy * sp; rot[j + 3] = cy * cp;
+    // Part centre: half an arm along the arm (its -y axis) from the shoulder.
+    const half = c.arm.length / 2, qx = rot[j], qy = rot[j + 1], qz = rot[j + 2], qw = rot[j + 3];
+    const k = part * 3;
+    pos[k] = side * FP.x - 2 * (qx * qy - qw * qz) * half;
+    pos[k + 1] = FP.y + up - (1 - 2 * (qx * qx + qz * qz)) * half;
+    pos[k + 2] = FP.z - reach - 2 * (qy * qz + qw * qx) * half;
+    placeBone(bones[part], c, part, pos, rot, 0);
+  };
+  const arms: FpArms = {
+    root: entity,
+    pose(held, reachL, reachR) { set(ARM_L, -1, held, reachL); set(ARM_R, 1, held, reachR); },
+  };
+  arms.pose(0, 0, 0);
+  return arms;
 }

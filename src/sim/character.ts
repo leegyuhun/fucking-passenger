@@ -6,10 +6,29 @@
 // hanging straight down; spread > 0 swings it out to its own side.
 import { mulQuat, rotateVec, type Quat, type Vec3 } from './geom';
 
-export interface Look { skin: string; hair: string; shirt: string; pants: string; hairStyle: HairStyle }
-/** cap: short hair under a pilot's cap (S5). */
-export type HairStyle = 'short' | 'long' | 'bald' | 'bun' | 'cap';
-export const HAIR_STYLES: readonly HairStyle[] = ['short', 'long', 'bald', 'bun', 'cap'];
+/** A character's look (S9): which model (Kenney "Mini Characters", docs/ASSETS.md), how wide the body is (body types,
+ *  1 = standard), a hat on top, and an optional shirt colour that replaces the model's own. */
+export interface Look { model: CharacterModel; width: number; hat: Hat; shirt: string | null }
+/** The character models the game ships (public/models/characters/<model>.glb). */
+export const CHARACTER_MODELS = [
+  'character-female-a', 'character-female-b', 'character-female-c', 'character-female-d', 'character-female-e', 'character-female-f',
+  'character-male-a', 'character-male-b', 'character-male-c', 'character-male-d', 'character-male-e', 'character-male-f', 'character-male-g',
+] as const;
+export type CharacterModel = typeof CHARACTER_MODELS[number];
+/** pilot: a pilot's cap (S5). */
+export type Hat = 'none' | 'pilot';
+export const HATS: readonly Hat[] = ['none', 'pilot'];
+/** Body width range for looks. */
+export const LOOK_WIDTH = { min: 0.8, max: 1.3 };
+
+/** Clip names (in public/models/characters/animations.glb) per motion, and how they play (S9). */
+export interface AnimationConfig {
+  clips: { idle: string; walk: string; run: string; sit: string; jump: string; fall: string; punch: string; throw: string; hold: string };
+  /** Ground speed (m/s) the walk and run clips show at their own rate; above runFrom the run clip takes over. */
+  walkSpeed: number; runSpeed: number; runFrom: number;
+  /** Cross-fade between motions (s); share of the root's bounce kept (model units → metres after the fit). */
+  blendSeconds: number; liftScale: number;
+}
 
 export interface CharacterConfig {
   headRadius: number; neckGap: number;
@@ -24,6 +43,7 @@ export interface CharacterConfig {
   /** Seated: how far the legs swing forward (90 = straight out). */
   seatedLegDeg: number;
   player: Look;
+  animation: AnimationConfig;
 }
 
 export const TORSO = 0, HEAD = 1, ARM_L = 2, ARM_R = 3, LEG_L = 4, LEG_R = 5, PART_COUNT = 6;

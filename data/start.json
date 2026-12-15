@@ -1,6 +1,6 @@
 {
   "status": "PROVISIONAL",
-  "cardSeconds": 3.5,
+  "cardSeconds": 3,
   "weather": [
     { "id": "clear", "name": "맑음", "weight": 3, "turbulenceGapScale": 1.6, "turbulenceStrength": 0.45, "sky": "#ffffff" },
     {

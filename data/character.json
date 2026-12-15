@@ -9,5 +9,9 @@
   "massShare": { "torso": 0.5, "head": 0.14, "arm": 0.06, "leg": 0.12 },
   "walk": { "strideDeg": 34, "cyclesPerMeter": 0.75, "armSwingDeg": 28 },
   "seatedLegDeg": 82,
-  "player": { "skin": "#ffd2a8", "hair": "#5a3520", "shirt": "#ff9e2e", "pants": "#3d4773", "hairStyle": "short" }
+  "player": { "model": "character-male-b", "width": 1.05, "hat": "none", "shirt": null },
+  "animation": {
+    "clips": { "idle": "idle", "walk": "walk", "run": "sprint", "sit": "sit", "jump": "jump", "fall": "fall", "punch": "attack-melee-right", "throw": "interact-right", "hold": "holding-both" },
+    "walkSpeed": 1.4, "runSpeed": 3.2, "runFrom": 2.2, "blendSeconds": 0.18, "liftScale": 1.0
+  }
 }

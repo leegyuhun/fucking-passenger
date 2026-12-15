@@ -51,3 +51,16 @@ describe('control layout (PRD 6.2)', () => {
     expect(a.buttons.situation).not.toEqual(b.buttons.situation);
   });
 });
+
+describe('bottom room (S9)', () => {
+  it('without a reported safe-area inset the bottom row still keeps minBottomInsetPx + edgePx under it', () => {
+    for (const [w, h] of [[390, 844], [844, 390]]) {
+      const l = controlLayout(w, h, noSafe, cfg);
+      for (const id of ['situation', 'jump'] as const) expect(l.buttons[id].y + l.buttons[id].h).toBeLessThanOrEqual(h - cfg.minBottomInsetPx - cfg.edgePx + 1e-9);
+    }
+  });
+  it('a larger reported inset wins over the minimum', () => {
+    const l = controlLayout(390, 844, notch, cfg);
+    expect(l.buttons.jump.y + l.buttons.jump.h).toBeLessThanOrEqual(844 - notch.bottom - cfg.edgePx + 1e-9);
+  });
+});

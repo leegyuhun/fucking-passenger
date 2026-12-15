@@ -27,7 +27,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #9fd1fa; ove
 #stick .stick-knob { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: rgba(255, 255, 255, 0.92); border: 3px solid #1d2a44; }
 #toast { position: fixed; left: 50%; top: 40%; transform: translateX(-50%); margin: 0; padding: 8px 14px; border-radius: 12px;
   background: rgba(29, 42, 68, 0.9); color: #fff; font: 800 13px system-ui, sans-serif; white-space: nowrap; }
-#hint { position: fixed; left: 50%; top: 56%; transform: translateX(-50%); margin: 0; padding: 6px 12px; border-radius: 10px;
+#hint { position: fixed; left: 50%; transform: translateX(-50%); margin: 0; padding: 6px 12px; border-radius: 10px;
   background: rgba(29, 42, 68, 0.72); color: #fff; font: 700 12px system-ui, sans-serif; white-space: nowrap; max-width: calc(100vw - 24px); overflow: hidden; text-overflow: ellipsis; }
 
 /* Score (src/game/score-hud.ts): the pill top left (the guide card sits below the top row), pop-ups over incidents,
@@ -59,13 +59,21 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #9fd1fa; ove
 /* Start card and event banner (S7, src/game/round-cards.ts): middle band, non-modal. */
 #start-card, #event-banner { position: fixed; left: 50%; transform: translateX(-50%); z-index: 4; pointer-events: none; text-align: center;
   border-radius: 16px; color: #fff; font-family: system-ui, sans-serif; }
-#start-card { top: max(236px, calc(var(--safe-top) + 232px)); width: min(300px, calc(100vw - 32px)); padding: 12px 14px; background: rgba(29, 42, 68, 0.92); border: 3px solid #ffd23f; }
+#start-card { top: max(112px, calc(var(--safe-top) + 108px)); width: min(300px, calc(100vw - 32px)); padding: 12px 14px; background: rgba(29, 42, 68, 0.92); border: 3px solid #ffd23f; }
 #start-card .start-conditions { font: 800 15px system-ui, sans-serif; color: #c9d6ff; }
 #start-card h3 { margin: 8px 0 4px; font: 900 18px system-ui, sans-serif; color: #ffd23f; }
 #start-card ul { margin: 0; padding: 0; list-style: none; font: 700 15px system-ui, sans-serif; line-height: 1.5; }
-#event-banner { top: max(236px, calc(var(--safe-top) + 232px)); width: max-content; max-width: calc(100vw - 32px); padding: 10px 18px; background: #e63946; border: 3px solid #fff; box-shadow: 0 6px 0 rgba(0, 0, 0, 0.25); }
-#event-banner strong { display: block; font: 900 24px system-ui, sans-serif; }
-#event-banner span { font: 700 14px system-ui, sans-serif; }
+/* The banner is small and sits under the top row (S9): it never covers the middle of the view. */
+#event-banner { top: max(72px, calc(var(--safe-top) + 68px)); width: max-content; max-width: min(300px, calc(100vw - 32px)); padding: 5px 12px; border-radius: 12px; background: #e63946; border: 2px solid #fff; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.25); }
+#event-banner strong { display: block; font: 900 15px system-ui, sans-serif; }
+#event-banner span { display: block; font: 700 12px system-ui, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The start card folds into the score pill's mission count (src/game/round-cards.ts). */
+#start-card.folding { transition: transform 0.35s ease-in, opacity 0.35s ease-in; transform: translate(calc(-50% + var(--fold-x, 0px)), var(--fold-y, 0px)) scale(0.1); opacity: 0; }
+#score .goals.pulse { animation: goals-pulse 0.6s ease-out; }
+@keyframes goals-pulse { 0% { transform: scale(1.6); } 100% { transform: scale(1); } }
+#score .goals { display: inline-block; }
+/* One card at a time: a covered guide card steps aside without ending. */
+#tutorial.covered { visibility: hidden; }
 #result .result-missions { margin: 8px 0 12px; padding: 0; list-style: none; font: 700 14px system-ui, sans-serif; text-align: left; }
 #result .result-missions li::before { content: '☐ '; }
 #result .result-missions li.done { color: #2a9d8f; }
@@ -100,7 +108,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #9fd1fa; ove
   padding: 10px 12px; border-radius: 14px; background: rgba(29, 42, 68, 0.9); color: #fff; border: 2px solid #ffd23f; pointer-events: none; }
 /* Landscape: the card sits beside the score pill (the screen is wide enough), so it can stay higher; the start card
    (S7) then goes beside the guide card's bottom. */
-@media (orientation: landscape) { #tutorial { top: max(70px, calc(var(--safe-top) + 66px)); } #start-card { top: max(150px, calc(var(--safe-top) + 146px)); } }
+@media (orientation: landscape) { #tutorial { top: max(70px, calc(var(--safe-top) + 66px)); left: max(16px, calc(var(--safe-left) + 12px)); transform: none; width: min(300px, 38vw); } #start-card { top: max(70px, calc(var(--safe-top) + 66px)); } #event-banner { top: max(16px, calc(var(--safe-top) + 12px)); } }
 #tutorial .tutorial-head { display: flex; align-items: center; gap: 8px; }
 #tutorial .tutorial-step { font: 800 12px system-ui, sans-serif; color: #1d2a44; background: #ffd23f; border-radius: 9px; padding: 1px 7px; font-variant-numeric: tabular-nums; }
 #tutorial .tutorial-step:empty { display: none; }
